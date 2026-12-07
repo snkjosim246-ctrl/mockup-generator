@@ -248,6 +248,7 @@ function shade(hex, amt){
   return "#" + [r, g, b].map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("");
 }
 function lum(hex){ const n = parseInt(hex.slice(1), 16); return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; }
+function blendHex(hex, target, f){ const a = parseInt(normHex(hex).slice(1), 16), b = parseInt(normHex(target).slice(1), 16); const mix = (x, y) => Math.round(x + (y - x) * f); const to = v => v.toString(16).padStart(2, "0"); return "#" + to(mix(a >> 16 & 255, b >> 16 & 255)) + to(mix(a >> 8 & 255, b >> 8 & 255)) + to(mix(a & 255, b & 255)); }
 function rgba(hex, a){ const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; }
 function esc(s){ return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
 function isHex(s){ return /^#[0-9a-f]{6}$/i.test(s) || /^#[0-9a-f]{3}$/i.test(s); }
@@ -528,6 +529,7 @@ function buildDesignCanvas(res){
     if(designImg) coverDraw(g, designImg, 0, 0, W, H);
     else { g.fillStyle = "#dfe3ea"; g.fillRect(-W * 0.3, -H * 0.3, W * 1.6, H * 1.6); g.fillStyle = "#66707e"; g.font = "600 44px Poppins, sans-serif"; g.textAlign = "center"; g.fillText("Upload a design", W / 2, H / 2); }
   }
+  else if(d.source === "none"){ /* intentionally blank design (user negated text/pattern) */ }
   else if(d.source === "pattern") drawPattern(g, W, H);
   else if(d.source === "gradient"){
     const gr = g.createLinearGradient(-W * 0.3, -H * 0.3, W * 1.3, H * 1.3);
@@ -1306,6 +1308,56 @@ function parsePrompt(text){
     if(li >= 0) consume(li, qm[1].length);
     work = work.replace(/\btext\b/g, "    ").replace(/\blogo\b/g, "    ");
   }
+  /* ---- negation pass FIRST (batch-4 structural rule): walk the words
+     after each cue (no / not / without / never / avoid / don't) and
+     collect the whole governed span — continuing across "and"/"or"
+     when the next word names another colour, scene or design source,
+     so compound negations exclude everything named. Spans are blanked
+     so nothing inside them can be positively applied. ---- */
+  out.excludedColors = []; out.excludedScenes = [];
+  {
+    const cues = new Set(["no", "not", "without", "never", "avoid", "exclude", "excluding", "dont", "don't"]);
+    const SCENE_TOK = { "flat lay": "flatlay", "flatlay": "flatlay", "hand": "hand", "holding": "hand", "desk": "desk", "table": "desk", "outdoor": "outdoor", "outdoors": "outdoor", "outside": "outdoor", "garden": "outdoor", "minimal": "minimal", "studio": "studio", "backdrop": "studio" };
+    const words = [];
+    const wre = /[a-z0-9#']+/g; let wm;
+    while((wm = wre.exec(work)) !== null) words.push({ w: wm[0], i: wm.index });
+    const isColorTok = (a, b) => { if(b && NAMED_COLORS[a + " " + b]) return a + " " + b; if(NAMED_COLORS[a]) return a; return null };
+    const isSceneTok = (a, b) => { if(b && SCENE_TOK[a + " " + b]) return a + " " + b; if(SCENE_TOK[a]) return a; return null };
+    const isSrcTok = a => ["pattern", "text", "logo", "gradient", "upload", "photo", "shadow", "design"].includes(a);
+    let wi = 0;
+    while(wi < words.length){
+      if(!cues.has(words[wi].w)){ wi++; continue }
+      const span = []; let j = wi + 1;
+      while(j < words.length){
+        const w = words[j].w;
+        if(cues.has(w)) break;
+        if(w === "and" || w === "or"){
+          const n1 = words[j + 1] && words[j + 1].w, n2 = words[j + 2] && words[j + 2].w;
+          if(n1 && (isColorTok(n1, n2) || isSceneTok(n1, n2) || isSrcTok(n1))){ span.push(words[j]); j++; continue }
+          break;
+        }
+        if(["with", "make", "use", "using", "please", "for", "in", "on", "keep", "add"].includes(w)) break;
+        span.push(words[j]); j++;
+        const after = work.slice(words[j - 1].i + words[j - 1].w.length, j < words.length ? words[j].i : work.length);
+        if(/[,;.]/.test(after)) break;
+      }
+      if(span.length){
+        const spanText = " " + span.map(s => s.w).join(" ") + " ";
+        for(const name of COLOR_NAMES){ if(spanText.includes(" " + name + " ")){ const hx = NAMED_COLORS[name]; if(!out.excludedColors.includes(hx)) out.excludedColors.push(hx) } }
+        spanText.replace(/#([0-9a-f]{6}|[0-9a-f]{3})\b/g, (m, h) => { const hx = normHex(h); if(!out.excludedColors.includes(hx)) out.excludedColors.push(hx); return m });
+        for(const tok of Object.keys(SCENE_TOK)){ if(spanText.includes(" " + tok + " ")){ const id = SCENE_TOK[tok]; if(!out.excludedScenes.includes(id)) out.excludedScenes.push(id) } }
+        if(/\bpattern\b/.test(spanText)) out.noPattern = true;
+        if(/\btext\b|\blogo\b|\bdesign\b/.test(spanText)) out.noText = true;
+        if(/\bgradient\b/.test(spanText)) out.noGradient = true;
+        if(/\bupload\b|\bphoto\b/.test(spanText)) out.noUpload = true;
+        if(/\bshadow\b/.test(spanText)) out.noShadow = true;
+        consume(words[wi].i, span[span.length - 1].i + span[span.length - 1].w.length - words[wi].i);
+      }
+      wi = Math.max(j, wi + 1);
+    }
+    if(out.excludedScenes.length) out.notes.push("excluded scenes: " + out.excludedScenes.join(", "));
+    if(out.excludedColors.length) out.notes.push("excluded colours: " + out.excludedColors.join(", "));
+  }
   /* design source + pattern (before colours: source decides colour roles) */
   if(/\bupload/.test(work) || /\bmy (design|logo|photo|artwork)\b/.test(work)){ out.source = "upload"; work = work.replace(/\bupload\b/g, "        "); }
   const patMatch = work.match(/\b(dots|polka dot|stripes|striped|checker|checkered|waves|wavy|stars|grid) pattern\b/) || work.match(/\bpattern\b[^.]*?\b(dots|stripes|checker|waves|stars|grid)\b/);
@@ -1323,6 +1375,7 @@ function parsePrompt(text){
   const occ = findColorOccurrences(work);
   const seq = [];
   for(const o of occ){
+    if(out.excludedColors.includes(o.hex)){ consume(o.i, o.len); continue; }
     const ctx = work.slice(Math.max(0, o.i - 16), o.i + o.len + 16);
     let role = null;
     if(/background|\bbg\b/.test(ctx)) role = "bgColor";
@@ -1350,23 +1403,44 @@ function parsePrompt(text){
     out.object = best.id;
     const re = new RegExp("\\b" + best.w.replace(/[\s-]/g, "[\\s-]") + "\\b", "g");
     work = work.replace(re, " ".repeat(best.w.length));
+    /* blank the object's other aliases too ("shirt" after "t-shirt") so
+       they are not reported as not understood */
+    for(const [w2, id2] of OBJECT_PATTERNS){
+      if(id2 === best.id && w2 !== best.w){
+        const r2 = new RegExp("\\b" + w2.replace(/[\s-]/g, "[\\s-]") + "\\b", "g");
+        work = work.replace(r2, " ".repeat(w2.length));
+      }
+    }
   }
-  /* scene — first matching scene wins; every scene word is consumed */
+  /* scene — the EARLIEST scene named in the prompt wins (not a fixed
+     list priority); every scene word is consumed; scenes named under a
+     negation were already blanked and are also filtered here. */
   const scenePats = [
     [/\bflat[\s-]?lay\b/g, "flatlay"], [/\bhand holding\b|\bholding\b|\bin hand\b|\bhand\b/g, "hand"],
     [/\bdesk\b|\btable\b/g, "desk"], [/\boutdoors?\b|\boutside\b|\bgarden\b/g, "outdoor"],
     [/\bminimal(ist)?\b/g, "minimal"], [/\bstudio\b|\bbackdrop\b/g, "studio"]
   ];
+  const sceneHits = [];
   for(const [re, id] of scenePats){
-    if(re.test(work) && !out.scene){ out.scene = id; if(id === "flatlay") out.angle = "flatlay"; }
+    let mm; re.lastIndex = 0;
+    while((mm = re.exec(work)) !== null) sceneHits.push({ i: mm.index, id });
     work = work.replace(re, m => " ".repeat(m.length));
   }
+  sceneHits.sort((a, b) => a.i - b.i);
+  const firstScene = sceneHits.find(h => !out.excludedScenes.includes(h.id));
+  if(firstScene){ out.scene = firstScene.id; if(firstScene.id === "flatlay") out.angle = "flatlay"; }
   /* angle */
   if(!out.angle){
     if(/\bangled\b|\bangle\b|3\/4|three quarter|side view|perspective/.test(work)) out.angle = "angled";
     else if(/\bfront\b/.test(work)) out.angle = "front";
   }
   work = work.replace(/\bangled\b|\bangle\b|side view|perspective|three quarter/g, m => " ".repeat(m.length));
+  /* descriptive words -> real parameters (never "not understood") */
+  if(/\bpastel\b/.test(work)){ out.pastel = Math.max(out.pastel || 0, 0.45); work = work.replace(/\bpastel\b/g, "      "); }
+  if(/\bsoft\b/.test(work)){ out.pastel = Math.max(out.pastel || 0, 0.3); work = work.replace(/\bsoft\b/g, "    "); }
+  if(/\bwarm\b/.test(work)){ out.warm = true; work = work.replace(/\bwarm\b/g, "    "); }
+  if(/\bplain\b/.test(work)){ out.plainBg = true; work = work.replace(/\bplain\b/g, "     "); }
+  work = work.replace(/\bjust\b/g, "    ");
   /* unknown words */
   const seen = new Set();
   for(const tok of work.split(/[^a-z0-9#]+/)){
@@ -1380,11 +1454,19 @@ function applyParsed(p, rawText){
   if(p.object && p.object !== state.object){
     state.design = defaultDesign(p.object);
     state.objColor = OBJECTS[p.object].defObj;
+    /* a new object is a new creation: scene/angle/background from an
+       earlier prompt must not leak in unless this prompt names them
+       (the prompt beats stale form fields). */
+    if(!p.scene) state.scene = "studio";
+    if(!p.angle) state.angle = "front";
+    if(!p.bgColor) state.bgColor = "#e9e7e2";
   }
   if(p.object) state.object = p.object;
   if(p.scene) state.scene = p.scene;
   if(p.angle) state.angle = p.angle;
   if(p.bgColor) state.bgColor = p.bgColor;
+  if(p.plainBg && !p.scene) state.scene = "minimal";
+  if(state.scene !== "flatlay" && state.angle === "flatlay") state.angle = "front";
   if(p.objColor) state.objColor = p.objColor;
   if(p.source) state.design.source = p.source;
   if(p.text != null){ state.design.text = p.text; if(state.design.source !== "upload") state.design.source = "text"; }
@@ -1399,6 +1481,29 @@ function applyParsed(p, rawText){
   }
   if(p.objColor && !p.designColor && state.design.source === "text")
     state.design.textColor = lum(p.objColor) > 0.55 ? "#1e2a52" : "#ffffff";
+  /* negated design sources are enforced at apply level: the named
+     source is removed, falling back to the object's default design —
+     or to a genuinely blank design when text was negated too. */
+  if(p.noPattern && state.design.source === "pattern")
+    state.design.source = p.noText ? "none" : defaultDesign(state.object).source;
+  if(p.noGradient && state.design.source === "gradient")
+    state.design.source = p.noText ? "none" : defaultDesign(state.object).source;
+  if(p.noText && p.text == null && state.design.source !== "upload")
+    state.design.source = "none";
+  if(p.noShadow) layerById("shadow").visible = false;
+  /* descriptive transforms on the colours this prompt produced */
+  if(p.pastel){
+    state.objColor = shade(state.objColor, Math.round(p.pastel * 100));
+    state.bgColor = shade(state.bgColor, Math.round(p.pastel * 60));
+    state.design.c1 = shade(state.design.c1, Math.round(p.pastel * 100));
+    state.design.c2 = shade(state.design.c2, Math.round(p.pastel * 50));
+    state.design.textColor = shade(state.design.textColor, Math.round(p.pastel * 40));
+    /* contrast guard: pastel-lightened object + near-white logo text
+       would be invisible — fall back to the tool's dark ink. */
+    if(state.design.source === "text" && lum(state.objColor) > 0.55 && lum(state.design.textColor) > 0.55)
+      state.design.textColor = "#1e2a52";
+  }
+  if(p.warm) state.bgColor = blendHex(state.bgColor, "#ffd9a3", 0.22);
   if(state.scene === "hand" && !["phone", "tablet"].includes(state.object)){
     state.scene = "studio";
     p.notes.push("Hand scene works with phone/tablet — switched to Studio for the " + OBJECTS[state.object].name + ".");
@@ -1413,8 +1518,21 @@ function refineColorIn(t){
   return occ.length ? occ[0].hex : null;
 }
 function applyRefine(text){
-  const t = " " + String(text).toLowerCase().replace(/\s+/g, " ") + " ";
+  let t = " " + String(text).toLowerCase().replace(/\s+/g, " ") + " ";
   const applied = [];
+  /* negation guard: a colour named under no / not / without / never is
+     excluded, never applied — blank those spans before colour matching. */
+  {
+    const cueRe = /\b(?:no|not|without|never)\s+(?:the\s+|a\s+)?/g; let cm;
+    while((cm = cueRe.exec(t)) !== null){
+      const rest = t.slice(cm.index + cm[0].length);
+      let hx = null, len = 0;
+      for(const name of COLOR_NAMES){ if(rest.startsWith(name)){ hx = NAMED_COLORS[name]; len = name.length; break } }
+      const hexM = rest.match(/^#[0-9a-f]{6}\b|^#[0-9a-f]{3}\b/);
+      if(hexM){ hx = normHex(hexM[0]); len = hexM[0].length; }
+      if(hx){ const from = cm.index, to = cm.index + cm[0].length + len; t = t.slice(0, from) + " ".repeat(to - from) + t.slice(to); applied.push("excluded colour " + hx + " kept out"); }
+    }
+  }
   const colHex = refineColorIn(t);
   const isBg = /\bbackground\b|\bbg\b/.test(t);
   const objWord = /\bobject\b|\bgarment\b|\bit\b/.test(t) || OBJECT_PATTERNS.some(([w]) => t.includes(" " + w)) || new RegExp("\\b" + state.object + "\\b").test(t);
@@ -1481,6 +1599,7 @@ function buildMeta(){
   const def = OBJECTS[state.object];
   const d = state.design;
   const designDesc = d.source === "upload" ? "your uploaded design" :
+    d.source === "none" ? "no design (left blank)" :
     d.source === "pattern" ? `a ${d.pattern} pattern design` :
     d.source === "gradient" ? "a gradient design" : `a custom text logo design`;
   const sceneName = { studio: "studio", minimal: "minimal", desk: "desk", outdoor: "outdoor", flatlay: "flat lay", hand: "hand-held" }[state.scene];
