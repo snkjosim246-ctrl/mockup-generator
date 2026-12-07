@@ -346,6 +346,8 @@ let _uid = 1;
 const state = {
   object: "tshirt", scene: "studio", angle: "front",
   bgColor: "#e9e7e2", objColor: "#f2f2f0",
+  plainBg: false,   /* "plain background": flat backdrop, no gradient/vignette */
+  shadowSoft: 0,    /* 0 = crisp contact shadow .. 1 = fully diffused */
   objX: 750, objY: 520, objScale: 1,
   design: defaultDesign("tshirt"),
   layers: defaultLayers(),
@@ -1145,6 +1147,9 @@ function drawObjectOnto(g, sceneH, oc){
 }
 function drawBackground(g, sceneH){
   const bg = state.bgColor;
+  /* "plain background": one flat backdrop colour — no gradient, no
+     vignette, no sun glow — whatever the scene */
+  if(state.plainBg){ g.fillStyle = bg; g.fillRect(0, 0, SW, sceneH); return; }
   if(state.scene === "minimal"){
     g.fillStyle = bg; g.fillRect(0, 0, SW, sceneH);
     const rg = g.createRadialGradient(SW / 2, sceneH / 2, sceneH * 0.2, SW / 2, sceneH / 2, sceneH * 0.85);
@@ -1204,7 +1209,11 @@ function drawSurface(g, sceneH){
 }
 function drawShadow(g, sceneH, oc){
   const m = objMetrics(sceneH);
-  const soft = state.scene === "hand" ? 0.55 : 1;
+  /* state.shadowSoft (prompt "soft shadow" / refine): 0 keeps the crisp
+     contact shadow below; 1 widens it, lightens the core and gentles
+     the falloff. `soft` here stays the per-scene strength factor. */
+  const ss = state.shadowSoft || 0;
+  const soft = (state.scene === "hand" ? 0.55 : 1) * (1 - ss * 0.45);
   if((state.angle === "flatlay" || state.scene === "flatlay") && oc){
     const crop = cropCanvas(oc, m.box);
     const sil = document.createElement("canvas");
@@ -1216,26 +1225,30 @@ function drawShadow(g, sceneH, oc){
     g.save();
     g.translate(m.cx, m.cy); g.rotate(-0.05);
     const offs = [[0, 0, 0.13], [13, 5, 0.05], [-13, 5, 0.05], [7, 13, 0.05], [-7, 13, 0.05], [0, 20, 0.04]];
+    const osp = 1 + ss * 0.8;
     for(const [ox, oy, a] of offs){
       g.globalAlpha = a * soft;
-      g.drawImage(sil, -m.dw / 2 + ox + 10, -m.dh / 2 + oy + 14, m.dw, m.dh);
+      g.drawImage(sil, -m.dw / 2 + ox * osp + 10, -m.dh / 2 + oy * osp + 14, m.dw, m.dh);
     }
     g.restore();
     return;
   }
+  const grow = 1 + ss * 0.55;
   g.save();
   g.translate(m.cx + 14, m.bottom - 4); g.scale(1, 0.16);
-  let rg = g.createRadialGradient(0, 0, 4, 0, 0, m.dw * 0.46);
-  rg.addColorStop(0, `rgba(0,0,0,${0.34 * soft})`); rg.addColorStop(1, "rgba(0,0,0,0)");
+  let rg = g.createRadialGradient(0, 0, 4, 0, 0, m.dw * 0.46 * grow);
+  rg.addColorStop(0, `rgba(0,0,0,${0.34 * soft})`);
+  if(ss > 0) rg.addColorStop(Math.max(0.08, 0.55 - ss * 0.3), `rgba(0,0,0,${(0.34 * soft * 0.45).toFixed(3)})`);
+  rg.addColorStop(1, "rgba(0,0,0,0)");
   g.fillStyle = rg;
-  g.beginPath(); g.arc(0, 0, m.dw * 0.46, 0, 7); g.fill();
+  g.beginPath(); g.arc(0, 0, m.dw * 0.46 * grow, 0, 7); g.fill();
   g.restore();
   g.save();
   g.translate(m.cx, m.bottom - 2); g.scale(1, 0.07);
-  rg = g.createRadialGradient(0, 0, 2, 0, 0, m.dw * 0.33);
+  rg = g.createRadialGradient(0, 0, 2, 0, 0, m.dw * 0.33 * grow);
   rg.addColorStop(0, `rgba(0,0,0,${0.22 * soft})`); rg.addColorStop(1, "rgba(0,0,0,0)");
   g.fillStyle = rg;
-  g.beginPath(); g.arc(0, 0, m.dw * 0.33, 0, 7); g.fill();
+  g.beginPath(); g.arc(0, 0, m.dw * 0.33 * grow, 0, 7); g.fill();
   g.restore();
 }
 function renderScene(g, W, H){
@@ -1436,10 +1449,18 @@ function parsePrompt(text){
   }
   work = work.replace(/\bangled\b|\bangle\b|side view|perspective|three quarter/g, m => " ".repeat(m.length));
   /* descriptive words -> real parameters (never "not understood") */
+  /* "soft shadow" is a PHRASE — the softness of the contact shadow itself
+     (wider spread, lighter core, gentler falloff) — read BEFORE the bare
+     "soft" colour rule; a bare "shadow" names the floor shadow drawn by
+     default. Neither word may surface as unknown. ("no shadow" is
+     already consumed by the negation pass above.) */
+  if(/\bsoft\s+shadow\b/.test(work)){ out.shadowSoft = 0.85; out.notes.push("soft shadow"); work = work.replace(/\bsoft\s+shadow\b/g, "            "); }
+  else if(/\b(hard|sharp|strong|crisp)\s+shadow\b/.test(work)){ out.shadowSoft = 0; out.notes.push("crisp shadow"); work = work.replace(/\b(hard|sharp|strong|crisp)\s+shadow\b/g, "             "); }
+  else if(/\bshadow\b/.test(work)){ out.notes.push("shadow: on"); work = work.replace(/\bshadow\b/g, "      "); }
   if(/\bpastel\b/.test(work)){ out.pastel = Math.max(out.pastel || 0, 0.45); work = work.replace(/\bpastel\b/g, "      "); }
   if(/\bsoft\b/.test(work)){ out.pastel = Math.max(out.pastel || 0, 0.3); work = work.replace(/\bsoft\b/g, "    "); }
   if(/\bwarm\b/.test(work)){ out.warm = true; work = work.replace(/\bwarm\b/g, "    "); }
-  if(/\bplain\b/.test(work)){ out.plainBg = true; work = work.replace(/\bplain\b/g, "     "); }
+  if(/\bplain\b/.test(work)){ out.plainBg = true; out.notes.push("plain background"); work = work.replace(/\bplain\b/g, "     "); }
   work = work.replace(/\bjust\b/g, "    ");
   /* unknown words */
   const seen = new Set();
@@ -1466,6 +1487,11 @@ function applyParsed(p, rawText){
   if(p.angle) state.angle = p.angle;
   if(p.bgColor) state.bgColor = p.bgColor;
   if(p.plainBg && !p.scene) state.scene = "minimal";
+  /* "plain" is a background TREATMENT, not just a scene hint: the flat
+     backdrop flag follows the prompt (set when named, cleared when a
+     later prompt doesn't ask for it) */
+  state.plainBg = !!p.plainBg;
+  if(p.shadowSoft !== undefined && p.shadowSoft !== null) state.shadowSoft = p.shadowSoft;
   if(state.scene !== "flatlay" && state.angle === "flatlay") state.angle = "front";
   if(p.objColor) state.objColor = p.objColor;
   if(p.source) state.design.source = p.source;
@@ -1562,6 +1588,8 @@ function applyRefine(text){
   }
   if(/\bremove\b[^.]*\bshadow\b|\bno shadow\b/.test(t)){ layerById("shadow").visible = false; applied.push("shadow removed"); }
   if(/\badd\b[^.]*\bshadow\b|\bshadow back\b/.test(t)){ layerById("shadow").visible = true; applied.push("shadow restored"); }
+  if(/\bsoft\s+shadow\b|\bsofter\s+shadow\b|\bsoften\b[^.]*\bshadow\b/.test(t)){ state.shadowSoft = 0.85; applied.push("shadow softened"); }
+  if(/\bhard\s+shadow\b|\bsharp\s+shadow\b|\bcrisp\s+shadow\b/.test(t)){ state.shadowSoft = 0; applied.push("shadow sharpened"); }
   const sc = t.match(/\b(desk|studio|outdoor|minimal)\b/);
   if(/\bscene\b|\bon a\b|\bon the\b/.test(t) && sc){ state.scene = sc[1]; applied.push("scene set to " + sc[1]); }
   if(/\bflat[\s-]?lay\b/.test(t)){ state.scene = "flatlay"; state.angle = "flatlay"; applied.push("flat lay scene"); }
