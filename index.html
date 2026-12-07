@@ -1,0 +1,1915 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mockup Generator — CraftGrid Studio</title>
+<style>
+  :root{
+    --ink:#1b2432; --muted:#66707e; --line:#e2e6ec; --panel:#ffffff; --stage:#eceff3;
+    --accent:#4f46e5; --accent2:#0ea5a4; --dark:#141a24; --ok:#0e7c4a; --err:#b3261e;
+    --radius:14px;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{ font-family:"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; color:var(--ink); background:#f4f6f9; }
+  button{ font-family:inherit; cursor:pointer; }
+  input,select,textarea{ font-family:inherit; font-size:14px; color:var(--ink); }
+  .topbar{ display:flex; align-items:center; gap:12px; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:30; }
+  .logo{ width:34px; height:34px; border-radius:9px; background:linear-gradient(135deg,#4f46e5,#0ea5a4); display:flex; align-items:center; justify-content:center; color:#fff; font-weight:800; font-size:14px; flex:none; }
+  .topbar h1{ font-size:16px; margin:0; font-weight:700; }
+  .topbar .sub{ font-size:12px; color:var(--muted); }
+  .topbar .spacer{ flex:1; }
+  .tb-chip{ font-size:12px; color:var(--muted); border:1px solid var(--line); border-radius:999px; padding:5px 11px; background:#fbfcfe; white-space:nowrap; }
+  .btn-export-top{ background:var(--dark); color:#fff; border:0; border-radius:10px; padding:9px 18px; font-weight:700; font-size:13px; }
+  .layout{ display:grid; grid-template-columns:320px minmax(0,1fr) 300px; gap:0; align-items:start; }
+  .layout > *{ min-width:0; }
+  aside.inspector{ background:var(--panel); border-right:1px solid var(--line); padding:16px; }
+  aside.rightpanel{ background:var(--panel); border-left:1px solid var(--line); padding:16px; }
+  main.stage{ background:var(--stage); padding:16px; min-height:60vh; }
+  section.blk{ margin-bottom:20px; }
+  section.blk > h2{ font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:0 0 9px; display:flex; align-items:center; gap:8px; }
+  section.blk > h2 .tag{ margin-left:auto; font-size:10px; letter-spacing:0; text-transform:none; color:var(--accent); font-weight:700; }
+  textarea#promptText{ width:100%; min-height:86px; border:1px solid var(--line); border-radius:10px; padding:10px; resize:vertical; background:#fbfcfe; }
+  .row{ display:flex; gap:8px; align-items:center; }
+  .btn{ background:#eef1f6; border:1px solid var(--line); border-radius:9px; padding:8px 12px; font-size:13px; font-weight:600; }
+  .btn.primary{ background:var(--accent); border-color:var(--accent); color:#fff; }
+  .btn.block{ width:100%; }
+  .btn.small{ padding:6px 9px; font-size:12px; }
+  .btn.active{ background:var(--dark); color:#fff; border-color:var(--dark); }
+  .prompt-status{ font-size:12.5px; margin-top:8px; min-height:16px; }
+  .prompt-status.ok{ color:var(--ok); } .prompt-status.err{ color:var(--err); }
+  .chips{ display:flex; flex-wrap:wrap; gap:5px; margin-top:7px; }
+  .chip{ font-size:11px; background:#eef2ff; color:#3730a3; border:1px solid #ccd4fb; border-radius:999px; padding:3px 8px; }
+  .chip.warn{ background:#fdf1ef; color:var(--err); border-color:#f3cfc9; }
+  .chip.neutral{ background:#eef1f6; color:var(--muted); border-color:var(--line); }
+  .examples{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .examples button{ font-size:11.5px; background:#fff; border:1px dashed #c6cdd8; color:var(--muted); border-radius:999px; padding:4px 9px; }
+  .refine-row{ display:flex; gap:8px; }
+  .refine-row input{ flex:1; border:1px solid var(--line); border-radius:9px; padding:8px 10px; background:#fbfcfe; min-width:0; }
+  label.fld{ display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+  label.fld:first-child{ margin-top:0; }
+  input.txt, select.sel{ width:100%; border:1px solid var(--line); border-radius:9px; padding:8px 10px; background:#fbfcfe; }
+  .obj-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .obj-grid button{ border:1px solid var(--line); background:#fbfcfe; border-radius:9px; padding:8px 4px; font-size:12px; font-weight:600; color:var(--muted); }
+  .obj-grid button.active{ background:var(--accent); border-color:var(--accent); color:#fff; }
+  .stage-head{ display:flex; align-items:baseline; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+  .stage-head .t{ font-weight:700; font-size:14px; }
+  .stage-note{ font-size:12px; color:var(--muted); }
+  .stage-wrap{ display:flex; justify-content:center; }
+  .stage-box{ position:relative; width:100%; max-width:820px; }
+  #stageCanvas{ display:block; width:100%; height:auto; border-radius:6px; box-shadow:0 6px 28px rgba(20,26,36,.18); touch-action:none; background:#fff; }
+  .stage-foot{ font-size:12px; color:var(--muted); margin-top:12px; }
+  ul.layers{ list-style:none; margin:0; padding:0; }
+  ul.layers li{ display:flex; align-items:center; gap:6px; padding:6px 7px; border:1px solid var(--line); border-radius:9px; margin-bottom:6px; background:#fbfcfe; font-size:13px; }
+  ul.layers li.sel{ border-color:var(--accent); background:#eef2ff; }
+  ul.layers li .el-name{ flex:1; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  ul.layers li button{ border:0; background:transparent; font-size:12px; padding:3px 5px; border-radius:6px; color:var(--muted); }
+  ul.layers li button:hover{ background:#e8ecf3; color:var(--ink); }
+  ul.layers li.off .el-name{ opacity:.45; text-decoration:line-through; }
+  .ctl{ margin-bottom:10px; }
+  .ctl label{ display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-bottom:4px; }
+  .ctl input[type=range]{ width:100%; }
+  .color-row{ display:flex; gap:8px; align-items:center; margin-bottom:6px; }
+  .color-row input[type=color]{ width:40px; height:34px; border:1px solid var(--line); border-radius:8px; padding:2px; background:#fff; flex:none; }
+  .color-row input[type=text]{ flex:1; border:1px solid var(--line); border-radius:9px; padding:8px 10px; min-width:0; }
+  .color-row .cname{ font-size:12px; color:var(--muted); width:64px; flex:none; }
+  .font-results{ max-height:150px; overflow:auto; border:1px solid var(--line); border-radius:9px; margin-top:6px; display:none; }
+  .font-results button{ display:block; width:100%; text-align:left; border:0; background:#fff; padding:7px 10px; font-size:13px; border-bottom:1px solid #f0f2f5; }
+  .font-results button:hover{ background:#eef2ff; }
+  .meta-out{ font-size:12.5px; background:#fbfcfe; border:1px solid var(--line); border-radius:9px; padding:9px 10px; }
+  .meta-out b{ display:block; margin-bottom:4px; font-size:13px; }
+  .meta-out .kw{ color:var(--muted); line-height:1.5; }
+  .fmt-tabs{ display:flex; gap:6px; margin-bottom:10px; }
+  .fmt-tabs button{ flex:1; border:1px solid var(--line); background:#fbfcfe; border-radius:9px; padding:8px 0; font-weight:700; font-size:12.5px; }
+  .fmt-tabs button.active{ background:var(--dark); color:#fff; border-color:var(--dark); }
+  .src-tabs{ display:flex; gap:6px; margin-bottom:10px; }
+  .src-tabs button{ flex:1; border:1px solid var(--line); background:#fbfcfe; border-radius:9px; padding:7px 0; font-weight:600; font-size:12px; }
+  .src-tabs button.active{ background:var(--accent); color:#fff; border-color:var(--accent); }
+  .export-main{ width:100%; background:var(--dark); color:#fff; border:0; border-radius:11px; padding:13px; font-size:14.5px; font-weight:800; }
+  .hint{ font-size:11.5px; color:var(--muted); margin-top:7px; line-height:1.45; }
+  .hist-row{ display:flex; gap:8px; }
+  .num-row{ display:flex; gap:8px; } .num-row input{ flex:1; min-width:0; border:1px solid var(--line); border-radius:9px; padding:7px 9px; }
+  @media (max-width:1100px){
+    .layout{ grid-template-columns:1fr; }
+    main.stage{ order:-1; }
+    aside.inspector{ border-right:0; border-top:1px solid var(--line); }
+    aside.rightpanel{ border-left:0; border-top:1px solid var(--line); }
+    .topbar .sub{ display:none; }
+    .topbar .tb-chip{ display:none; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="logo">MK</div>
+  <div>
+    <h1>Mockup Generator</h1>
+    <div class="sub">Prompt-first product mockups · your design warped onto devices, apparel &amp; print · studio scenes</div>
+  </div>
+  <div class="spacer"></div>
+  <div class="tb-chip" id="sizeChip">Export 6000 × 4000 px</div>
+  <button type="button" class="btn-export-top" id="topExport">Export</button>
+</header>
+
+<div class="layout">
+  <aside class="inspector">
+    <section class="blk">
+      <h2>Prompt <span class="tag">builds the scene</span></h2>
+      <textarea id="promptText" placeholder="e.g. white t-shirt mockup on a studio background, text logo &quot;WAVE CO&quot; in navy">white t-shirt mockup in a studio, text logo "WAVE CO" in navy</textarea>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="btn primary block" id="applyPrompt">Create mockup</button>
+      </div>
+      <div class="prompt-status" id="promptStatus"></div>
+      <div class="chips" id="promptChips"></div>
+      <div class="examples">
+        <button type="button" data-ex="black hoodie mockup on a desk, gold text logo &quot;NORTH PEAK&quot;">Hoodie on desk</button>
+        <button type="button" data-ex="phone mockup in hand, gradient design, outdoor scene">Phone in hand</button>
+        <button type="button" data-ex="white mug mockup, minimal studio, red text logo &quot;MORNING&quot;">Mug minimal</button>
+        <button type="button" data-ex="angled laptop mockup on a desk, upload my design">Laptop angled</button>
+        <button type="button" data-ex="hardcover book mockup, forest green cover, cream text &quot;FIELD NOTES&quot;">Book cover</button>
+        <button type="button" data-ex="tote bag flat lay, dots pattern in teal and cream">Tote flat lay</button>
+        <button type="button" data-ex="framed poster mockup, studio, text &quot;LESS BUT BETTER&quot; in charcoal">Poster</button>
+        <button type="button" data-ex="business card mockup on a desk, navy back, upload logo">Business cards</button>
+      </div>
+    </section>
+
+    <section class="blk">
+      <h2>Refine <span class="tag">edits this scene</span></h2>
+      <div class="refine-row">
+        <input type="text" id="refineText" placeholder="e.g. background darker · make the mug red · design bigger · move left">
+        <button type="button" class="btn primary" id="applyRefine">Apply</button>
+      </div>
+      <div class="prompt-status" id="refineStatus"></div>
+      <p class="hint">Refine changes only what you name — colours, positions and design settings you set by hand stay untouched.</p>
+    </section>
+
+    <section class="blk">
+      <h2>Object</h2>
+      <div class="obj-grid" id="objGrid"></div>
+      <label class="fld">Scene</label>
+      <select class="sel" id="selScene">
+        <option value="studio">Studio backdrop</option>
+        <option value="minimal">Minimal flat</option>
+        <option value="desk">Desk</option>
+        <option value="outdoor">Outdoor</option>
+        <option value="flatlay">Flat lay surface</option>
+        <option value="hand">Hand holding (devices)</option>
+      </select>
+      <label class="fld">Angle</label>
+      <select class="sel" id="selAngle">
+        <option value="front">Front</option>
+        <option value="angled">Angled (3/4)</option>
+        <option value="flatlay">Flat lay</option>
+      </select>
+      <label class="fld">Background colour (any colour)</label>
+      <div class="color-row"><input type="color" id="bgPick" value="#e9e7e2"><input type="text" id="bgHex" value="#e9e7e2" spellcheck="false"></div>
+      <label class="fld">Object colour (any colour)</label>
+      <div class="color-row"><input type="color" id="objPick" value="#f2f2f0"><input type="text" id="objHex" value="#f2f2f0" spellcheck="false"></div>
+    </section>
+  </aside>
+
+  <main class="stage">
+    <div class="stage-head">
+      <span class="t" id="stageTitle">T-shirt mockup · Studio</span>
+      <span class="stage-note">Drag the object to move it · your design follows the surface shading</span>
+    </div>
+    <div class="stage-wrap">
+      <div class="stage-box">
+        <canvas id="stageCanvas" width="1500" height="1000"></canvas>
+      </div>
+    </div>
+    <p class="stage-foot">Honest note: these mockups are drawn with code — shading, folds and perspective are simulated, they are not photographs. Uploads are warped onto the object and shaded with the object's own light, so your design sits into the surface instead of floating on top.</p>
+  </main>
+
+  <aside class="rightpanel">
+    <section class="blk">
+      <h2>Layers</h2>
+      <ul class="layers" id="layerList"></ul>
+      <div class="hist-row">
+        <button type="button" class="btn" id="btnUndo" style="flex:1">↩ Undo</button>
+        <button type="button" class="btn" id="btnRedo" style="flex:1">↪ Redo</button>
+      </div>
+    </section>
+
+    <section class="blk" id="detailsBlk">
+      <h2>Details <span class="tag" id="detName">—</span></h2>
+      <div id="detBody"><p class="hint">Select a layer to edit it here.</p></div>
+    </section>
+
+    <section class="blk">
+      <h2>Metadata</h2>
+      <div class="meta-out" id="metaOut"></div>
+    </section>
+
+    <section class="blk">
+      <h2>Export</h2>
+      <div class="fmt-tabs" id="fmtTabs">
+        <button type="button" data-fmt="png" class="active">PNG</button>
+        <button type="button" data-fmt="jpg">JPG</button>
+        <button type="button" data-fmt="csv">CSV</button>
+      </div>
+      <label class="fld">Size</label>
+      <select class="sel" id="selSize">
+        <option value="6000x4000">6000 × 4000 (3:2)</option>
+        <option value="4000x4000">4000 × 4000 (1:1)</option>
+        <option value="4000x6000">4000 × 6000 (2:3)</option>
+        <option value="5000x3333">5000 × 3333</option>
+        <option value="custom">Custom…</option>
+      </select>
+      <div class="num-row" id="customSizeRow" style="display:none; margin-top:8px">
+        <input type="number" id="expW" min="800" max="6000" value="6000">
+        <input type="number" id="expH" min="800" max="6000" value="4000">
+      </div>
+      <label class="fld">File name</label>
+      <input class="txt" id="fileName" type="text" value="tshirt-mockup">
+      <button type="button" class="export-main" id="btnExport" style="margin-top:10px">Export PNG · 6000 × 4000</button>
+      <div class="prompt-status" id="exportStatus"></div>
+      <p class="hint">PNG/JPG: the full scene rendered fresh at export size (long edge up to 6000 px). CSV: stock metadata sidecar with title, description and exactly 45 keywords. Code-drawn shading mockups — not photographs.</p>
+    </section>
+  </aside>
+</div>
+
+<input type="file" id="imgUpload" accept="image/*" style="display:none">
+<input type="file" id="fontUpload" accept=".ttf,.otf" style="display:none">
+
+<script>
+"use strict";
+/* ================= helpers ================= */
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const R2 = n => Math.round(n * 100) / 100;
+function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function hashStr(s){ let h = 2166136261; for(let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function shade(hex, amt){
+  const n = parseInt(hex.slice(1), 16); let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  if(amt >= 0){ r += (255 - r) * amt / 100; g += (255 - g) * amt / 100; b += (255 - b) * amt / 100; }
+  else { r *= 1 + amt / 100; g *= 1 + amt / 100; b *= 1 + amt / 100; }
+  return "#" + [r, g, b].map(v => clamp(Math.round(v), 0, 255).toString(16).padStart(2, "0")).join("");
+}
+function lum(hex){ const n = parseInt(hex.slice(1), 16); return (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; }
+function rgba(hex, a){ const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; }
+function esc(s){ return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
+function isHex(s){ return /^#[0-9a-f]{6}$/i.test(s) || /^#[0-9a-f]{3}$/i.test(s); }
+function normHex(s){ s = s.trim().toLowerCase(); if(/^#[0-9a-f]{3}$/.test(s)) s = "#" + s.slice(1).split("").map(c => c + c).join(""); return s; }
+
+/* named colours (parser + roles) */
+const NAMED_COLORS = {
+  "white":"#ffffff","black":"#14161a","charcoal":"#2b2f36","grey":"#8a8f98","gray":"#8a8f98","silver":"#c0c4cc",
+  "red":"#d92b2b","crimson":"#b3122e","maroon":"#6e1423","burgundy":"#7a1f2b","coral":"#ff6f61","rust":"#b4552d",
+  "pink":"#f27ba7","hot pink":"#e84393","purple":"#7b3fa0","violet":"#6c4fd8","lavender":"#b7a6e8",
+  "blue":"#2563eb","navy":"#1e2a52","sky blue":"#5db4f0","denim":"#35507a","teal":"#0e7c86","turquoise":"#2ec4b6",
+  "green":"#2f9e44","forest green":"#1d5c38","forest":"#1d5c38","lime":"#a3d426","mint":"#8fe3c0","olive":"#76762c",
+  "yellow":"#f4c81e","gold":"#c9a227","mustard":"#d9a514","orange":"#f07300","peach":"#ffb38a",
+  "brown":"#7a4a21","coffee":"#4b2e20","beige":"#e3d3b8","cream":"#f6ecd9","tan":"#c8a87e","khaki":"#b6a678"
+};
+const COLOR_NAMES = Object.keys(NAMED_COLORS).sort((a, b) => b.length - a.length);
+function colorNameOf(hex){ for(const k of COLOR_NAMES) if(NAMED_COLORS[k] === hex) return k; return hex; }
+
+/* ================= fonts =================
+   Static TTF builds (@expo-google-fonts via jsDelivr, CORS-open) are loaded
+   through the FontFace API so text-logo designs render in the chosen family
+   on canvas. The embedded catalogue index (1,961 Google Fonts families)
+   makes EVERY family searchable and loadable by name — fonts.google.com/
+   metadata and gwfh are CORS-blocked in real browsers and are NOT used. */
+const GFONT_INDEX = "ABeeZee:4\nADLaM Display:4\nAR One Sans:4567\nAbel:4\nAbhaya Libre:45678\nAboreto:4\nAbril Fatface:4\nAbyssinica SIL:4\nAclonica:4\nAcme:4\nActor:4\nAdamina:4\nAdvent Pro:123456789\nAfacad Flux:123456789\nAfacad:4567\nAgbalumo:4\nAgdasima:47\nAgrave Pro:1234567\nAgu Display:4\nAguafina Script:4\nAkatab:456789\nAkaya Kanadaka:4\nAkaya Telivigala:4\nAkronim:4\nAkshar:34567\nAkt:123456789\nAladin:4\nAlan Sans:3456789\nAlata:4\nAlatsi:4\nAlbert Sans:123456789\nAldrich:4\nAlef:47\nAlegreya SC:45789\nAlegreya Sans SC:1345789\nAlegreya Sans:1345789\nAlegreya:456789\nAleo:123456789\nAlex Brush:4\nAlexandria:123456789\nAlfa Slab One:4\nAlice:4\nAlien Block:4\nAlike Angular:4\nAlike:4\nAlkalami:4\nAlkatra:4567\nAllan:47\nAllerta Stencil:4\nAllerta:4\nAllison:4\nAllkin:4\nAllura:4\nAlmarai:3478\nAlmendra Display:4\nAlmendra SC:4\nAlmendra:47\nAlumni Sans Collegiate One:4\nAlumni Sans Inline One:4\nAlumni Sans Pinstripe:4\nAlumni Sans SC:123456789\nAlumni Sans:123456789\nAlyamama:3456789\nAmarante:4\nAmaranth:47\nAmarna:1234567\nAmatic SC:47\nAmethysta:4\nAmiko:467\nAmiri Quran:4\nAmiri:47\nAmita:47\nAnaheim:45678\nAncizar Sans:123456789\nAncizar Serif:3456789\nAndada Pro:45678\nAndika:47\nAnek Bangla:12345678\nAnek Devanagari:12345678\nAnek Gujarati:12345678\nAnek Gurmukhi:12345678\nAnek Kannada:12345678\nAnek Latin:12345678\nAnek Malayalam:12345678\nAnek Odia:12345678\nAnek Tamil:12345678\nAnek Telugu:12345678\nAngkor:4\nAnnapurna SIL:47\nAnnie Use Your Telescope:4\nAnonymous Pro:47\nAnta:4\nAntic Didone:4\nAntic Slab:4\nAntic:4\nAnton SC:4\nAnton:4\nAntonio:1234567\nAnuphan:1234567\nAnybody:123456789\nAoboshi One:4\nArapey:4\nArbutus Slab:4\nArbutus:4\nArchitects Daughter:4\nArchivo Black:4\nArchivo Narrow:4567\nArchivo:123456789\nAre You Serious:4\nAref Ruqaa Ink:47\nAref Ruqaa:47\nArima:1234567\nArimo:4567\nArizonia:4\nArmata:4\nArsenal SC:47\nArsenal:47\nArtifika:4\nArvo:47\nArya:47\nAsap Condensed:23456789\nAsap Sharp:123456789\nAsap:123456789\nAsar:4\nAsimovian:4\nAsset:4\nAssistant:2345678\nAsta Sans:345678\nAstloch:47\nAsul:47\nAthiti:234567\nAtkinson Hyperlegible Mono:2345678\nAtkinson Hyperlegible Next:2345678\nAtkinson Hyperlegible:47\nAtma:34567\nAtomic Age:4\nAubrey:4\nAudiowide:4\nAutour One:4\nAverage Sans:4\nAverage:4\nAveria Gruesa Libre:4\nAveria Libre:347\nAveria Sans Libre:347\nAveria Serif Libre:347\nAzeret Mono:123456789\nB612 Mono:47\nB612:47\nBBH Bartle:4\nBBH Bogle:4\nBBH Hegarty:4\nBIZ UDGothic:47\nBIZ UDMincho:47\nBIZ UDPGothic:47\nBIZ UDPMincho:47\nBJCree:4567\nBabylonica:4\nBacasime Antique:4\nBad Script:4\nBadeen Display:4\nBagel Fat One:4\nBahiana:4\nBahianita:4\nBai Jamjuree:234567\nBakbak One:4\nBallet:4\nBaloo 2:45678\nBaloo Bhai 2:45678\nBaloo Bhaijaan 2:45678\nBaloo Bhaina 2:45678\nBaloo Chettan 2:45678\nBaloo Da 2:45678\nBaloo Paaji 2:45678\nBaloo Tamma 2:45678\nBaloo Tammudu 2:45678\nBaloo Thambi 2:45678\nBalsamiq Sans:47\nBalthazar:4\nBangers:4\nBarlow Condensed:123456789\nBarlow Semi Condensed:123456789\nBarlow:123456789\nBarriecito:4\nBarrio:4\nBasic:4\nBaskervville SC:4567\nBaskervville:4567\nBattambang:13479\nBaumans:4\nBayon:4\nBe Vietnam Pro:123456789\nBeau Rivage:4\nBebas Neue:4\nBeiruti:23456789\nBelanosima:467\nBelgrano:4\nBellefair:4\nBelleza:4\nBellota Text:347\nBellota:347\nBenchNine:347\nBenne:4\nBentham:4\nBerkshire Swash:4\nBesley:456789\nBetania Patmos GDL:4\nBetania Patmos In GDL:4\nBetania Patmos In:4\nBetania Patmos:4\nBeth Ellen:4\nBevan:4\nBhuTuka Expanded One:4\nBig Shoulders Inline:123456789\nBig Shoulders Stencil:123456789\nBig Shoulders:123456789\nBigelow Rules:4\nBigshot One:4\nBilbo Swash Caps:4\nBilbo:4\nBioRhyme Expanded:23478\nBioRhyme:2345678\nBirthstone Bounce:45\nBirthstone:4\nBiryani:2346789\nBitcount Grid Double Ink:123456789\nBitcount Grid Double:123456789\nBitcount Grid Single Ink:123456789\nBitcount Grid Single:123456789\nBitcount Ink:123456789\nBitcount Prop Double Ink:123456789\nBitcount Prop Double:123456789\nBitcount Prop Single Ink:123456789\nBitcount Prop Single:123456789\nBitcount Single Ink:123456789\nBitcount Single:123456789\nBitcount:123456789\nBitter:123456789\nBlack And White Picture:4\nBlack Han Sans:4\nBlack Ops One:4\nBlaka Hollow:4\nBlaka Ink:4\nBlaka:4\nBlinker:12346789\nBodoni Moda SC:456789\nBodoni Moda:456789\nBokor:4\nBoldonse:4\nBona Nova SC:47\nBona Nova:47\nBonbon:4\nBonheur Royale:4\nBoogaloo:4\nBorel:4\nBowlby One SC:4\nBowlby One:4\nBpmf Huninn:4\nBpmf Iansui:4\nBpmf Zihi Kai Std:4\nBraah One:4\nBrawler:47\nBree Serif:4\nBricolage Grotesque:2345678\nBruno Ace SC:4\nBruno Ace:4\nBrygada 1918:4567\nBubblegum Sans:4\nBubbler One:4\nBuda:3\nBuenard:4567\nBungee Hairline:4\nBungee Inline:4\nBungee Outline:4\nBungee Shade:4\nBungee Spice:4\nBungee Tint:4\nBungee:4\nButcherman:4\nButterfly Kids:4\nBytesized:4\nCaacupe One:4\nCabin Condensed:4567\nCabin Sketch:47\nCabin:4567\nCactus Classical Serif:4\nCaesar Dressing:4\nCagliostro:4\nCairo Play:23456789\nCairo:23456789\nCal Sans:4\nCaladea:47\nCalistoga:4\nCalligraffitti:4\nCambay:47\nCambo:4\nCandal:4\nCantarell:47\nCantata One:4\nCantora One:4\nCaprasimo:4\nCapriola:4\nCaramel:4\nCarattere:4\nCardo:47\nCarlito:47\nCarme:4\nCarrois Gothic SC:4\nCarrois Gothic:4\nCarter One:4\nCascadia Code:234567\nCascadia Mono:234567\nCastoro Titling:4\nCastoro:4567\nCatamaran:123456789\nCaudex:47\nCause:123456789\nCaveat Brush:4\nCaveat:4567\nCedarville Cursive:4\nCeviche One:4\nChakra Petch:34567\nChanga One:4\nChanga:2345678\nChango:4\nCharis SIL:47\nCharm:47\nCharmonman:47\nChathura:13478\nChau Philomene One:4\nChela One:4\nChelsea Market:4\nChenla:4\nCherish:4\nCherry Bomb One:4\nCherry Cream Soda:4\nCherry Swash:47\nChewy:4\nChicle:4\nChilanka:4\nChiron GoRound TC:23456789\nChiron Hei HK:23456789\nChiron Sung HK:23456789\nChivo Mono:123456789\nChivo:123456789\nChocolate Classical Sans:4\nChokokutai:4\nChonburi:4\nCinzel Decorative:479\nCinzel:456789\nClarity City:123456789\nClicker Script:4\nClimate Crisis:4\nCoda:48\nCodystar:34\nCoiny:4\nCombo:4\nComfortaa:34567\nComforter Brush:4\nComforter:4\nComic Neue:347\nComic Relief:47\nComing Soon:4\nComme:123456789\nCommissioner:123456789\nConcert One:4\nCondiment:4\nContent:47\nContrail One:4\nConvergence:4\nCookie:4\nCopse:4\nCoral Pixels:4\nCorben:47\nCorinthia:47\nCormorant Garamond:34567\nCormorant Infant:34567\nCormorant SC:34567\nCormorant Unicase:34567\nCormorant Upright:34567\nCormorant:34567\nCossette Texte:47\nCossette Titre:47\nCourgette:4\nCourier Prime:47\nCousine:47\nCoustard:49\nCovered By Your Grace:4\nCrafty Girls:4\nCreepster:4\nCrete Round:4\nCrimson Pro:23456789\nCrimson Text:467\nCroissant One:4\nCrushed:4\nCuprum:4567\nCute Font:4\nCutive Mono:4\nCutive:4\nDM Mono:345\nDM Sans:123456789\nDM Serif Display:4\nDM Serif Text:4\nDai Banna SIL:34567\nDamion:4\nDancing Script:4567\nDanfo:4\nDangrek:4\nDarker Grotesque:3456789\nDarumadrop One:4\nDatatype:123456789\nDavid Libre:457\nDawning of a New Day:4\nDays One:4\nDekko:4\nDela Gothic One:4\nDelicious Handrawn:4\nDelius Swash Caps:4\nDelius Unicase:47\nDelius:4\nDella Respira:4\nDenk One:4\nDevonshire:4\nDhurjati:4\nDidact Gothic:4\nDiphylleia:4\nDiplomata SC:4\nDiplomata:4\nDo Hyeon:4\nDokdo:4\nDomine:4567\nDonegal One:4\nDongle:347\nDoppio One:4\nDorsa:4\nDosis:2345678\nDotGothic16:4\nDoto:123456789\nDr Sugiyama:4\nDuru Sans:4\nDynaPuff:4567\nDynalight:4\nEB Garamond:45678\nEagle Lake:4\nEast Sea Dokdo:4\nEater:4\nEconomica:47\nEczar:45678\nEdu AU VIC WA NT Arrows:4567\nEdu AU VIC WA NT Dots:4567\nEdu AU VIC WA NT Guides:4567\nEdu AU VIC WA NT Hand:4567\nEdu AU VIC WA NT Pre:4567\nEdu NSW ACT Cursive:4567\nEdu NSW ACT Foundation:4567\nEdu NSW ACT Hand Pre:4567\nEdu QLD Beginner:4567\nEdu QLD Hand:4567\nEdu SA Beginner:4567\nEdu SA Hand:4567\nEdu TAS Beginner:4567\nEdu VIC WA NT Beginner:4567\nEdu VIC WA NT Hand Pre:4567\nEdu VIC WA NT Hand:4567\nEl Messiri:4567\nElectrolize:4\nElms Sans:123456789\nElsie Swash Caps:49\nElsie:49\nEmblema One:4\nEmilys Candy:4\nEncode Sans Condensed:123456789\nEncode Sans Expanded:123456789\nEncode Sans SC:123456789\nEncode Sans Semi Condensed:123456789\nEncode Sans Semi Expanded:123456789\nEncode Sans:123456789\nEngagement:4\nEnglebert:4\nEnriqueta:4567\nEphesis:4\nEpilogue:123456789\nEpunda Sans:3456789\nEpunda Slab:3456789\nErica One:4\nEsteban:4\nEstedad:123456789\nEstonia:4\nEuphoria Script:4\nEwert:4\nExile:4\nExo 2:123456789\nExo:123456789\nExpletus Sans:4567\nExplora:4\nFaculty Glyphic:4\nFahkwang:234567\nFamiljen Grotesk:4567\nFanwood Text:4\nFarro:3457\nFarsan:4\nFascinate Inline:4\nFascinate:4\nFaster One:4\nFasthand:4\nFauna One:4\nFaustina:345678\nFederant:4\nFedero:4\nFelipa:4\nFenix:4\nFestive:4\nFigtree:3456789\nFinger Paint:4\nFinlandica Headline:123456789\nFinlandica Text:123456789\nFira Code:34567\nFira Mono:457\nFira Sans Condensed:123456789\nFira Sans Extra Condensed:123456789\nFira Sans:123456789\nFirjar:12345678\nFjalla One:4\nFjord One:4\nFlamenco:34\nFlavors:4\nFleur De Leah:4\nFlow Block:4\nFlow Circular:4\nFlow Rounded:4\nFoldit:123456789\nFondamento:4\nFontdiner Swanky:4\nForum:4\nFragment Mono:4\nFrancois One:4\nFrank Ruhl Libre:3456789\nFraunces:123456789\nFreckle Face:4\nFredericka the Great:4\nFredoka:34567\nFreehand:4\nFreeman:4\nFresca:4\nFrijole:4\nFruktur:4\nFugaz One:4\nFuggles:4\nFunnel Display:345678\nFunnel Sans:345678\nFustat:2345678\nFuzzy Bubbles:47\nGFS Didot:4\nGFS Neohellenic:47\nGa Maamli:4\nGabarito:456789\nGabriela:4\nGaegu:347\nGafata:4\nGajraj One:4\nGalada:4\nGaldeano:4\nGalindo:4\nGamja Flower:4\nGantari:123456789\nGasoek One:4\nGayathri:147\nGeist Mono:123456789\nGeist Pixel:4\nGeist:123456789\nGelasio:4567\nGemunu Libre:2345678\nGenos:123456789\nGentium Book Plus:47\nGentium Plus:47\nGeo:4\nGeologica:123456789\nGeom:3456789\nGeomini:2345678\nGeorama:123456789\nGeostar Fill:4\nGeostar:4\nGermania One:4\nGideon Roman:4\nGidole:4\nGidugu:4\nGilda Display:4\nGirassol:4\nGive You Glory:4\nGlass Antiqua:4\nGlegoo:47\nGloock:4\nGloria Hallelujah:4\nGlory:12345678\nGluten:123456789\nGoblin One:4\nGochi Hand:4\nGoldman:47\nGolos Text:456789\nGoogle Sans Code:345678\nGoogle Sans Flex:123456789\nGoogle Sans:4567\nGorditas:47\nGothic A1:123456789\nGotu:4\nGoudy Bookletter 1911:4\nGowun Batang:47\nGowun Dodum:4\nGraduate:4\nGrand Hotel:4\nGrandiflora One:4\nGrandstander:123456789\nGrape Nuts:4\nGravitas One:4\nGreat Vibes:4\nGrechen Fuemen:4\nGrenze Gotisch:123456789\nGrenze:123456789\nGrey Qo:4\nGriffy:4\nGruppo:4\nGudea:47\nGugi:4\nGulzar:4\nGupter:457\nGurajada:4\nGveret Levin:4\nGwendolyn:47\nHabibi:4\nHachi Maru Pop:4\nHahmlet:123456789\nHalant:34567\nHammersmith One:4\nHanalei Fill:4\nHanalei:4\nHandjet:123456789\nHandlee:4\nHanken Grotesk:123456789\nHanuman:123456789\nHappy Monkey:4\nHarmattan:4567\nHeadland One:4\nHedvig Letters Sans:4\nHedvig Letters Serif:4\nHeebo:123456789\nHenny Penny:4\nHepta Slab:123456789\nHerr Von Muellerhoff:4\nHi Melody:4\nHibur Mono:4\nHina Mincho:4\nHind Guntur:34567\nHind Madurai:34567\nHind Mysuru:34567\nHind Siliguri:34567\nHind Vadodara:34567\nHind:34567\nHoltwood One SC:4\nHomemade Apple:4\nHomenaje:4\nHonk:4\nHost Grotesk:345678\nHubballi:4\nHubot Sans:23456789\nHuninn:4\nHurricane:4\nIBM Plex Mono:1234567\nIBM Plex Sans Arabic:1234567\nIBM Plex Sans Condensed:1234567\nIBM Plex Sans Devanagari:1234567\nIBM Plex Sans Hebrew:1234567\nIBM Plex Sans JP:1234567\nIBM Plex Sans KR:1234567\nIBM Plex Sans Thai Looped:1234567\nIBM Plex Sans Thai:1234567\nIBM Plex Sans:1234567\nIBM Plex Serif:1234567\nIM Fell DW Pica SC:4\nIM Fell DW Pica:4\nIM Fell Double Pica SC:4\nIM Fell Double Pica:4\nIM Fell English SC:4\nIM Fell English:4\nIM Fell French Canon SC:4\nIM Fell French Canon:4\nIM Fell Great Primer SC:4\nIM Fell Great Primer:4\nIansui:4\nIbarra Real Nova:4567\nIceberg:4\nIceland:4\nIdiqlat:234\nImbue:123456789\nImperial Script:4\nImprima:4\nInclusive Sans:34567\nInconsolata:23456789\nInder:4\nIndie Flower:4\nIngrid Darling:4\nInika:47\nInknut Antiqua:3456789\nInria Sans:347\nInria Serif:347\nInspiration:4\nInstrument Sans:4567\nInstrument Serif:4\nIntel One Mono:34567\nInter Tight:123456789\nInter:123456789\nIosevka Charon Mono:3457\nIosevka Charon:3457\nIrish Grover:4\nIsland Moments:4\nIsometra:4\nIstok Web:47\nItaliana:4\nItalianno:4\nItim:4\nJacquard 12 Charted:4\nJacquard 12:4\nJacquard 24 Charted:4\nJacquard 24:4\nJacquarda Bastarda 9 Charted:4\nJacquarda Bastarda 9:4\nJacques Francois Shadow:4\nJacques Francois:4\nJaini Purva:4\nJaini:4\nJaldi:47\nJaro:4\nJersey 10 Charted:4\nJersey 10:4\nJersey 15 Charted:4\nJersey 15:4\nJersey 20 Charted:4\nJersey 20:4\nJersey 25 Charted:4\nJersey 25:4\nJetBrains Mono:12345678\nJim Nightshade:4\nJoan:4\nJockey One:4\nJolly Lodger:4\nJomhuria:4\nJomolhari:4\nJosefin Sans:1234567\nJosefin Slab:1234567\nJost:123456789\nJoti One:4\nJua:4\nJudson:47\nJulee:4\nJulius Sans One:4\nJunge:4\nJura:34567\nJust Another Hand:4\nJust Me Again Down Here:4\nK2D:12345678\nKablammo:4\nKadwa:47\nKaisei Decol:457\nKaisei HarunoUmi:457\nKaisei Opti:457\nKaisei Tokumin:4578\nKalam:347\nKalnia Glaze:1234567\nKalnia:1234567\nKameron:4567\nKanchenjunga:4567\nKanit:123456789\nKantumruy Pro:1234567\nKapakana:34\nKarantina:347\nKarla Tamil Inclined:47\nKarla Tamil Upright:47\nKarla:2345678\nKarma:34567\nKatibeh:4\nKaushan Script:4\nKavivanar:4\nKavoon:4\nKay Pho Du:4567\nKdam Thmor Pro:4\nKeania One:4\nKedebideri:456789\nKelly Slab:4\nKenia:4\nKhand:34567\nKhmer:4\nKhula:34678\nKings:4\nKirang Haerang:4\nKite One:4\nKiwi Maru:345\nKlee One:46\nKnewave:4\nKoHo:234567\nKodchasan:234567\nKode Mono:4567\nKoh Santepheap:13479\nKolker Brush:4\nKonkhmer Sleokchher:4\nKosugi Maru:4\nKosugi:4\nKotta One:4\nKoulen:4\nKranky:4\nKreon:34567\nKripa:123456789\nKristi:4\nKrona One:4\nKrub:234567\nKufam:456789\nKulim Park:23467\nKumar One Outline:4\nKumar One:4\nKumbh Sans:123456789\nKurale:4\nLINE Seed JP:1478\nLXGW Marker Gothic:4\nLXGW WenKai Mono TC:347\nLXGW WenKai TC:347\nLa Belle Aurore:4\nLabrada:123456789\nLacquer:4\nLaila:34567\nLakki Reddy:4\nLalezar:4\nLancelot:4\nLangar:4\nLateef:2345678\nLato:13479\nLavishly Yours:4\nLeague Gothic:4\nLeague Script:4\nLeague Spartan:123456789\nLeckerli One:4\nLedger:4\nLekton:47\nLemon:4\nLemonada:34567\nLexend Deca:123456789\nLexend Exa:123456789\nLexend Giga:123456789\nLexend Mega:123456789\nLexend Peta:123456789\nLexend Tera:123456789\nLexend Zetta:123456789\nLexend:123456789\nLibertinus Keyboard:4\nLibertinus Math:4\nLibertinus Mono:4\nLibertinus Sans:47\nLibertinus Serif Display:4\nLibertinus Serif:467\nLibre Barcode 128 Text:4\nLibre Barcode 128:4\nLibre Barcode 39 Extended Text:4\nLibre Barcode 39 Extended:4\nLibre Barcode 39 Text:4\nLibre Barcode 39:4\nLibre Barcode EAN13 Text:4\nLibre Baskerville:4567\nLibre Bodoni:4567\nLibre Caslon Condensed:4567\nLibre Caslon Display:4\nLibre Caslon Text:47\nLibre Franklin:123456789\nLicorice:4\nLife Savers:478\nLilex:1234567\nLilita One:4\nLily Script One:4\nLimelight:4\nLinden Hill:4\nLinefont:123456789\nLisu Bosa:23456789\nLiter:4\nLiterata:23456789\nLiu Jian Mao Cao:4\nLivvic:12345679\nLobster Two:47\nLobster:4\nLondrina Outline:4\nLondrina Shadow:4\nLondrina Sketch:4\nLondrina Solid:1349\nLong Cang:4\nLora:4567\nLove Light:4\nLove Ya Like A Sister:4\nLoved by the King:4\nLovers Quarrel:4\nLuckiest Guy:4\nLugrasimo:4\nLumanosimo:4\nLunasima:47\nLusitana:47\nLustria:4\nLuxurious Roman:4\nLuxurious Script:4\nM PLUS 1 Code:1234567\nM PLUS 1:123456789\nM PLUS 1p:1345789\nM PLUS 2:123456789\nM PLUS Code Latin:1234567\nM PLUS Rounded 1c:1345789\nM PLUS U:123456789\nMa Shan Zheng:4\nMacondo Swash Caps:4\nMacondo:4\nMada:23456789\nMadimi One:4\nMagra:47\nMaiden Orange:4\nMaitree:234567\nMajor Mono Display:4\nMako:4\nMali:234567\nMallanna:4\nManame:4\nMandali:4\nManjari:147\nManrope:2345678\nMansalva:4\nManuale:345678\nManufacturing Consent:4\nMarcellus SC:4\nMarcellus:4\nMarck Script:4\nMargarine:4\nMarhey:34567\nMarkazi Text:4567\nMarko One:4\nMarmelad:4\nMartel Sans:2346789\nMartel:2346789\nMartian Mono:12345678\nMarvel:47\nMatangi:3456789\nMate SC:4\nMate:4\nMatemasie:4\nMaven Pro:456789\nMcLaren:4\nMea Culpa:4\nMeddon:4\nMedievalSharp:4\nMedula One:4\nMeera Inimai:4\nMegrim:4\nMeie Script:4\nMenbere:1234567\nMeow Script:4\nMerienda:3456789\nMerriweather Sans:345678\nMerriweather:3456789\nMetal Mania:4\nMetal:4\nMetamorphous:4\nMetrophobic:4\nMichroma:4\nMicro 5 Charted:4\nMicro 5:4\nMilonga:4\nMiltonian Tattoo:4\nMiltonian:4\nMina:47\nMingzat:4\nMiniver:4\nMiranda Sans:4567\nMiriam Libre:4567\nMirza:4567\nMiss Fajardose:4\nMitr:234567\nMochiy Pop One:4\nMochiy Pop P One:4\nModak:4\nModern Antiqua:4\nModerustic:345678\nMogra:4\nMohave:34567\nMoirai One:4\nMolengo:4\nMolle:4\nMomo Signature:4\nMomo Trust Display:4\nMomo Trust Sans:2345678\nMona Sans:23456789\nMonda:4567\nMonofett:4\nMonomakh:4\nMonomaniac One:4\nMonoton:4\nMonsieur La Doulaise:4\nMontaga:4\nMontagu Slab:1234567\nMonteCarlo:4\nMontenegrin Gothic One:4\nMontez:4\nMontserrat Alternates:123456789\nMontserrat Underline:123456789\nMontserrat:123456789\nMoo Lah Lah:4\nMooli:4\nMoon Dance:4\nMoul:4\nMoulpali:4\nMountains of Christmas:47\nMouse Memoirs:4\nMozilla Headline:234567\nMozilla Text:234567\nMr Bedfort:4\nMr Dafoe:4\nMr De Haviland:4\nMrs Saint Delafield:4\nMrs Sheppards:4\nMs Madi:4\nMukta Mahee:2345678\nMukta Malar:2345678\nMukta Vaani:2345678\nMukta:2345678\nMulish:23456789\nMurecho:123456789\nMuseoModerno:123456789\nMy Soul:4\nMynerve:4\nMystery Quest:4\nNTR:4\nNabla:4\nNamdhinggo:45678\nNanum Brush Script:4\nNanum Gothic Coding:47\nNanum Gothic:478\nNanum Myeongjo:478\nNanum Pen Script:4\nNarnoor:45678\nNata Sans:123456789\nNational Park:2345678\nNeonderthaw:4\nNerko One:4\nNeucha:4\nNeuton:23478\nNew Amsterdam:4\nNew Rocker:4\nNew Tegomin:4\nNews Cycle:47\nNewsreader:2345678\nNiconne:4\nNiramit:234567\nNixie One:4\nNobile:457\nNokora:123456789\nNorican:4\nNosifer:4\nNotable:4\nNothing You Could Do:4\nNoticia Text:47\nNoto Color Emoji:4\nNoto Emoji:34567\nNoto Kufi Arabic:123456789\nNoto Music:4\nNoto Naskh Arabic:4567\nNoto Nastaliq Urdu:4567\nNoto Rashi Hebrew:123456789\nNoto Sans Adlam Unjoined:4567\nNoto Sans Adlam:4567\nNoto Sans Anatolian Hieroglyphs:4\nNoto Sans Arabic:123456789\nNoto Sans Armenian:123456789\nNoto Sans Avestan:4\nNoto Sans Balinese:4567\nNoto Sans Bamum:4567\nNoto Sans Bassa Vah:4567\nNoto Sans Batak:4\nNoto Sans Bengali:123456789\nNoto Sans Bhaiksuki:4\nNoto Sans Brahmi:4\nNoto Sans Buginese:4\nNoto Sans Buhid:4\nNoto Sans Canadian Aboriginal:123456789\nNoto Sans Carian:4\nNoto Sans Caucasian Albanian:4\nNoto Sans Chakma:4\nNoto Sans Cham:123456789\nNoto Sans Cherokee:123456789\nNoto Sans Chorasmian:4\nNoto Sans Coptic:4\nNoto Sans Cuneiform:4\nNoto Sans Cypriot:4\nNoto Sans Cypro Minoan:4\nNoto Sans Deseret:4\nNoto Sans Devanagari:123456789\nNoto Sans Display:123456789\nNoto Sans Duployan:47\nNoto Sans Egyptian Hieroglyphs:4\nNoto Sans Elbasan:4\nNoto Sans Elymaic:4\nNoto Sans Ethiopic:123456789\nNoto Sans Georgian:123456789\nNoto Sans Glagolitic:4\nNoto Sans Gothic:4\nNoto Sans Grantha:4\nNoto Sans Gujarati:123456789\nNoto Sans Gunjala Gondi:4567\nNoto Sans Gurmukhi:123456789\nNoto Sans HK:123456789\nNoto Sans Hanifi Rohingya:4567\nNoto Sans Hanunoo:4\nNoto Sans Hatran:4\nNoto Sans Hebrew:123456789\nNoto Sans Imperial Aramaic:4\nNoto Sans Indic Siyaq Numbers:4\nNoto Sans Inscriptional Pahlavi:4\nNoto Sans Inscriptional Parthian:4\nNoto Sans JP:123456789\nNoto Sans Javanese:4567\nNoto Sans KR:123456789\nNoto Sans Kaithi:4\nNoto Sans Kannada:123456789\nNoto Sans Kawi:4567\nNoto Sans Kayah Li:4567\nNoto Sans Kharoshthi:4\nNoto Sans Khmer:123456789\nNoto Sans Khojki:4\nNoto Sans Khudawadi:4\nNoto Sans Lao Looped:123456789\nNoto Sans Lao:123456789\nNoto Sans Lepcha:4\nNoto Sans Limbu:4\nNoto Sans Linear A:4\nNoto Sans Linear B:4\nNoto Sans Lisu:4567\nNoto Sans Lycian:4\nNoto Sans Lydian:4\nNoto Sans Mahajani:4\nNoto Sans Malayalam:123456789\nNoto Sans Mandaic:4\nNoto Sans Manichaean:4\nNoto Sans Marchen:4\nNoto Sans Masaram Gondi:4\nNoto Sans Math:4\nNoto Sans Mayan Numerals:4\nNoto Sans Medefaidrin:4567\nNoto Sans Meetei Mayek:123456789\nNoto Sans Mende Kikakui:4\nNoto Sans Meroitic:4\nNoto Sans Miao:4\nNoto Sans Modi:4\nNoto Sans Mongolian:4\nNoto Sans Mono:123456789\nNoto Sans Mro:4\nNoto Sans Multani:4\nNoto Sans Myanmar:123456789\nNoto Sans NKo Unjoined:4567\nNoto Sans NKo:4\nNoto Sans Nabataean:4\nNoto Sans Nag Mundari:4567\nNoto Sans Nandinagari:4\nNoto Sans New Tai Lue:4567\nNoto Sans Newa:4\nNoto Sans Nushu:4\nNoto Sans Ogham:4\nNoto Sans Ol Chiki:4567\nNoto Sans Old Hungarian:4\nNoto Sans Old Italic:4\nNoto Sans Old North Arabian:4\nNoto Sans Old Permic:4\nNoto Sans Old Persian:4\nNoto Sans Old Sogdian:4\nNoto Sans Old South Arabian:4\nNoto Sans Old Turkic:4\nNoto Sans Oriya:123456789\nNoto Sans Osage:4\nNoto Sans Osmanya:4\nNoto Sans Pahawh Hmong:4\nNoto Sans Palmyrene:4\nNoto Sans Pau Cin Hau:4\nNoto Sans PhagsPa:4\nNoto Sans Phoenician:4\nNoto Sans Psalter Pahlavi:4\nNoto Sans Rejang:4\nNoto Sans Runic:4\nNoto Sans SC:123456789\nNoto Sans Samaritan:4\nNoto Sans Saurashtra:4\nNoto Sans Sharada:4\nNoto Sans Shavian:4\nNoto Sans Siddham:4\nNoto Sans SignWriting:4\nNoto Sans Sinhala:123456789\nNoto Sans Sogdian:4\nNoto Sans Sora Sompeng:4567\nNoto Sans Soyombo:4\nNoto Sans Sundanese:4567\nNoto Sans Sunuwar:4\nNoto Sans Syloti Nagri:4\nNoto Sans Symbols 2:4\nNoto Sans Symbols:123456789\nNoto Sans Syriac Eastern:123456789\nNoto Sans Syriac Western:123456789\nNoto Sans Syriac:123456789\nNoto Sans TC:123456789\nNoto Sans Tagalog:4\nNoto Sans Tagbanwa:4\nNoto Sans Tai Le:4\nNoto Sans Tai Tham:4567\nNoto Sans Tai Viet:4\nNoto Sans Takri:4\nNoto Sans Tamil Supplement:4\nNoto Sans Tamil:123456789\nNoto Sans Tangsa:4567\nNoto Sans Telugu:123456789\nNoto Sans Thaana:123456789\nNoto Sans Thai Looped:123456789\nNoto Sans Thai:123456789\nNoto Sans Tifinagh:4\nNoto Sans Tirhuta:4\nNoto Sans Ugaritic:4\nNoto Sans Vai:4\nNoto Sans Vithkuqi:4567\nNoto Sans Wancho:4\nNoto Sans Warang Citi:4\nNoto Sans Yi:4\nNoto Sans Zanabazar Square:4\nNoto Sans:123456789\nNoto Serif Ahom:4\nNoto Serif Armenian:123456789\nNoto Serif Balinese:4\nNoto Serif Bengali:123456789\nNoto Serif Devanagari:123456789\nNoto Serif Display:123456789\nNoto Serif Dives Akuru:4\nNoto Serif Dogra:4\nNoto Serif Ethiopic:123456789\nNoto Serif Georgian:123456789\nNoto Serif Grantha:4\nNoto Serif Gujarati:123456789\nNoto Serif Gurmukhi:123456789\nNoto Serif HK:23456789\nNoto Serif Hebrew:123456789\nNoto Serif Hentaigana:23456789\nNoto Serif JP:23456789\nNoto Serif KR:23456789\nNoto Serif Kannada:123456789\nNoto Serif Khitan Small Script:4\nNoto Serif Khmer:123456789\nNoto Serif Khojki:4567\nNoto Serif Lao:123456789\nNoto Serif Makasar:4\nNoto Serif Malayalam:123456789\nNoto Serif Myanmar:123456789\nNoto Serif NP Hmong:4567\nNoto Serif Old Uyghur:4\nNoto Serif Oriya:4567\nNoto Serif Ottoman Siyaq:4\nNoto Serif SC:23456789\nNoto Serif Sinhala:123456789\nNoto Serif TC:23456789\nNoto Serif Tamil:123456789\nNoto Serif Tangut:4\nNoto Serif Telugu:123456789\nNoto Serif Thai:123456789\nNoto Serif Tibetan:123456789\nNoto Serif Todhri:4\nNoto Serif Toto:4567\nNoto Serif Vithkuqi:4567\nNoto Serif Yezidi:4567\nNoto Serif:123456789\nNoto Traditional Nushu:34567\nNoto Znamenny Musical Notation:4\nNova Cut:4\nNova Flat:4\nNova Mono:4\nNova Oval:4\nNova Round:4\nNova Script:4\nNova Slim:4\nNova Square:4\nNumans:4\nNunito Sans:23456789\nNunito:23456789\nNuosu SIL:4\nOdibee Sans:4\nOdor Mean Chey:4\nOffside:4\nOi:4\nOjuju:2345678\nOld Standard TT:47\nOldenburg:4\nOle:4\nOleo Script Swash Caps:47\nOleo Script:47\nOnest:123456789\nOooh Baby:4\nOpen Sans:345678\nOranienbaum:4\nOrbit:4\nOrbitron:456789\nOregano:4\nOrelega One:4\nOrienta:4\nOriginal Surfer:4\nOswald:234567\nOutfit:123456789\nOver the Rainbow:4\nOverlock SC:4\nOverlock:479\nOverpass Mono:34567\nOverpass:123456789\nOvo:4\nOxanium:2345678\nOxygen Mono:4\nOxygen:347\nPT Mono:4\nPT Sans Caption:47\nPT Sans Narrow:47\nPT Sans:47\nPT Serif Caption:4\nPT Serif:47\nPacifico:4\nPadauk:47\nPadyakke Expanded One:4\nPalanquin Dark:4567\nPalanquin:1234567\nPalette Mosaic:4\nPangolin:4\nPaprika:4\nParastoo:4567\nParisienne:4\nParkinsans:345678\nPassero One:4\nPassion One:479\nPassions Conflict:4\nPathway Extreme:123456789\nPathway Gothic One:4\nPatrick Hand SC:4\nPatrick Hand:4\nPattaya:4\nPatua One:4\nPavanam:4\nPaytone One:4\nPeddana:4\nPeralta:4\nPermanent Marker:4\nPetemoss:4\nPetit Formal Script:4\nPetrona:123456789\nPhetsarath:47\nPhilosopher:47\nPhudu:3456789\nPiazzolla:123456789\nPiedra:4\nPinyon Script:4\nPirata One:4\nPixelify Sans:4567\nPlaster:4\nPlatypi:345678\nPlay:47\nPlayball:4\nPlayfair Display SC:479\nPlayfair Display:456789\nPlayfair:3456789\nPlaypen Sans Arabic:12345678\nPlaypen Sans Deva:12345678\nPlaypen Sans Hebrew:12345678\nPlaypen Sans Thai:12345678\nPlaypen Sans:12345678\nPlaywrite AR Guides:4\nPlaywrite AR:1234\nPlaywrite AT Guides:4\nPlaywrite AT:1234\nPlaywrite AU NSW Guides:4\nPlaywrite AU NSW:1234\nPlaywrite AU QLD Guides:4\nPlaywrite AU QLD:1234\nPlaywrite AU SA Guides:4\nPlaywrite AU SA:1234\nPlaywrite AU TAS Guides:4\nPlaywrite AU TAS:1234\nPlaywrite AU VIC Guides:4\nPlaywrite AU VIC:1234\nPlaywrite BE VLG Guides:4\nPlaywrite BE VLG:1234\nPlaywrite BE WAL Guides:4\nPlaywrite BE WAL:1234\nPlaywrite BR Guides:4\nPlaywrite BR:1234\nPlaywrite CA Guides:4\nPlaywrite CA:1234\nPlaywrite CL Guides:4\nPlaywrite CL:1234\nPlaywrite CO Guides:4\nPlaywrite CO:1234\nPlaywrite CU Guides:4\nPlaywrite CU:1234\nPlaywrite CZ Guides:4\nPlaywrite CZ:1234\nPlaywrite DE Grund Guides:4\nPlaywrite DE Grund:1234\nPlaywrite DE LA Guides:4\nPlaywrite DE LA:1234\nPlaywrite DE SAS Guides:4\nPlaywrite DE SAS:1234\nPlaywrite DE VA Guides:4\nPlaywrite DE VA:1234\nPlaywrite DK Loopet Guides:4\nPlaywrite DK Loopet:1234\nPlaywrite DK Uloopet Guides:4\nPlaywrite DK Uloopet:1234\nPlaywrite ES Deco Guides:4\nPlaywrite ES Deco:1234\nPlaywrite ES Guides:4\nPlaywrite ES:1234\nPlaywrite FR Moderne Guides:4\nPlaywrite FR Moderne:1234\nPlaywrite FR Trad Guides:4\nPlaywrite FR Trad:1234\nPlaywrite GB J Guides:4\nPlaywrite GB J:1234\nPlaywrite GB S Guides:4\nPlaywrite GB S:1234\nPlaywrite HR Guides:4\nPlaywrite HR Lijeva Guides:4\nPlaywrite HR Lijeva:1234\nPlaywrite HR:1234\nPlaywrite HU Guides:4\nPlaywrite HU:1234\nPlaywrite ID Guides:4\nPlaywrite ID:1234\nPlaywrite IE Guides:4\nPlaywrite IE:1234\nPlaywrite IN Guides:4\nPlaywrite IN:1234\nPlaywrite IS Guides:4\nPlaywrite IS:1234\nPlaywrite IT Moderna Guides:4\nPlaywrite IT Moderna:1234\nPlaywrite IT Trad Guides:4\nPlaywrite IT Trad:1234\nPlaywrite MX Guides:4\nPlaywrite MX:1234\nPlaywrite NG Modern Guides:4\nPlaywrite NG Modern:1234\nPlaywrite NL Guides:4\nPlaywrite NL:1234\nPlaywrite NO Guides:4\nPlaywrite NO:1234\nPlaywrite NZ Basic Guides:4\nPlaywrite NZ Basic:1234\nPlaywrite NZ Guides:4\nPlaywrite NZ:1234\nPlaywrite PE Guides:4\nPlaywrite PE:1234\nPlaywrite PL Guides:4\nPlaywrite PL:1234\nPlaywrite PT Guides:4\nPlaywrite PT:1234\nPlaywrite RO Guides:4\nPlaywrite RO:1234\nPlaywrite SK Guides:4\nPlaywrite SK:1234\nPlaywrite TZ Guides:4\nPlaywrite TZ:1234\nPlaywrite US Modern Guides:4\nPlaywrite US Modern:1234\nPlaywrite US Trad Guides:4\nPlaywrite US Trad:1234\nPlaywrite VN Guides:4\nPlaywrite VN:1234\nPlaywrite ZA Guides:4\nPlaywrite ZA:1234\nPliant:123456789\nPlus Jakarta Sans:2345678\nPochaevsk:4\nPodkova:45678\nPoetsen One:4\nPoiret One:4\nPoller One:4\nPoltawski Nowy:4567\nPoly:4\nPompiere:4\nPonnala:4\nPonomar:4\nPontano Sans:34567\nPoor Story:4\nPoppins:123456789\nPort Lligat Sans:4\nPort Lligat Slab:4\nPotta One:4\nPragati Narrow:47\nPraise:4\nPrata:4\nPreahvihear:4\nPress Start 2P:4\nPridi:234567\nPrincess Sofia:4\nProciono:4\nPrompt:123456789\nProsto One:4\nProtest Guerrilla:4\nProtest Revolution:4\nProtest Riot:4\nProtest Strike:4\nProza Libre:45678\nPublic Sans:123456789\nPuppies Play:4\nPuritan:47\nPurple Purse:4\nQahiri:4\nQuando:4\nQuantico:47\nQuattrocento Sans:47\nQuattrocento:47\nQuestrial:4\nQuicksand:34567\nQuintessential:4\nQwigley:4\nQwitcher Grypen:47\nREM:123456789\nRacing Sans One:4\nRadio Canada Big:4567\nRadio Canada:34567\nRadley:4\nRajdhani:34567\nRakkas:4\nRaleway Dots:4\nRaleway:123456789\nRamabhadra:4\nRamaraja:4\nRambla:47\nRammetto One:4\nRampart One:4\nRamsina:4\nRanchers:4\nRancho:4\nRanga:47\nRasa:34567\nRationale:4\nRavi Prakash:4\nReadex Pro:234567\nRecursive:3456789\nRed Hat Display:3456789\nRed Hat Mono:34567\nRed Hat Text:34567\nRed Rose:34567\nRedacted Script:347\nRedacted:4\nRedaction 100:47\nRedaction 10:47\nRedaction 20:47\nRedaction 35:47\nRedaction 50:47\nRedaction 70:47\nRedaction:47\nReddit Mono:23456789\nReddit Sans Condensed:23456789\nReddit Sans:23456789\nRedressed:4\nReem Kufi Fun:4567\nReem Kufi Ink:4\nReem Kufi:4567\nReenie Beanie:4\nReggae One:4\nRethink Sans:45678\nRevalia:4\nRhodium Libre:4\nRibeye Marrow:4\nRibeye:4\nRighteous:4\nRisque:4\nRoad Rage:4\nRoboto Condensed:123456789\nRoboto Flex:123456789\nRoboto Mono:1234567\nRoboto Serif:123456789\nRoboto Slab:123456789\nRoboto:123456789\nRochester:4\nRock 3D:4\nRock Salt:4\nRocknRoll One:4\nRokkitt:123456789\nRomanesco:4\nRopa Sans:4\nRosario:34567\nRosarivo:4\nRouge Script:4\nRowdies:347\nRozha One:4\nRubik 80s Fade:4\nRubik Beastly:4\nRubik Broken Fax:4\nRubik Bubbles:4\nRubik Burned:4\nRubik Dirt:4\nRubik Distressed:4\nRubik Doodle Shadow:4\nRubik Doodle Triangles:4\nRubik Gemstones:4\nRubik Glitch Pop:4\nRubik Glitch:4\nRubik Iso:4\nRubik Lines:4\nRubik Maps:4\nRubik Marker Hatch:4\nRubik Maze:4\nRubik Microbe:4\nRubik Mono One:4\nRubik Moonrocks:4\nRubik Pixels:4\nRubik Puddles:4\nRubik Scribble:4\nRubik Spray Paint:4\nRubik Storm:4\nRubik Vinyl:4\nRubik Wet Paint:4\nRubik:3456789\nRuda:456789\nRufina:47\nRuge Boogie:4\nRuluko:4\nRum Raisin:4\nRuslan Display:4\nRusso One:4\nRuthie:4\nRuwudu:4567\nRye:4\nSN Pro:23456789\nSTIX Two Math:4\nSTIX Two Text:4567\nSUSE Mono:12345678\nSUSE:123456789\nSacramento:4\nSahitya:47\nSail:4\nSaira Condensed:123456789\nSaira Extra Condensed:123456789\nSaira Semi Condensed:123456789\nSaira Stencil:123456789\nSaira:123456789\nSalsa:4\nSanchez:4\nSancreek:4\nSankofa Display:4\nSansation:347\nSansita Swashed:3456789\nSansita:4789\nSarabun:12345678\nSarala:47\nSarina:4\nSarpanch:456789\nSassy Frass:4\nSatisfy:4\nSavate:23456789\nSawarabi Gothic:4\nSawarabi Mincho:4\nScada:47\nScheherazade New:4567\nSchibsted Grotesk:456789\nSchoolbell:4\nScience Gothic:123456789\nScope One:4\nScoutie Sans:2345678\nSeaweed Script:4\nSecular One:4\nSedan SC:4\nSedan:4\nSedgwick Ave Display:4\nSedgwick Ave:4\nSekuya:4\nSen:45678\nSend Flowers:4\nSevillana:4\nSeymour One:4\nShadows Into Light Two:4\nShadows Into Light:4\nShafarik:4\nShalimar:4\nShantell Sans:345678\nShanti:4\nShare Tech Mono:4\nShare Tech:4\nShare:47\nShippori Antique B1:4\nShippori Antique:4\nShippori Mincho B1:45678\nShippori Mincho:45678\nShizuru:4\nShojumaru:4\nShort Stack:4\nShrikhand:4\nSiemreap:4\nSigmar One:4\nSigmar:4\nSignika Negative:34567\nSignika:34567\nSilkscreen:47\nSimonetta:49\nSingle Day:4\nSintony:47\nSirin Stencil:4\nSirivennela:4\nSix Caps:4\nSixtyfour Convergence:4\nSixtyfour:4\nSkranji:47\nSlabo 13px:4\nSlabo 27px:4\nSlackey:4\nSlackside One:4\nSmokum:4\nSmooch Sans:123456789\nSmooch:4\nSmythe:4\nSniglet:48\nSnippet:4\nSnowburst One:4\nSofadi One:4\nSofia Sans Condensed:123456789\nSofia Sans Extra Condensed:123456789\nSofia Sans Semi Condensed:123456789\nSofia Sans:123456789\nSofia:4\nSolitreo:4\nSolway:34578\nSometype Mono:4567\nSong Myung:4\nSono:2345678\nSonsie One:4\nSora:12345678\nSorts Mill Goudy:4\nSour Gummy:123456789\nSource Code Pro:23456789\nSource Sans 3:23456789\nSource Serif 4:23456789\nSpace Grotesk:34567\nSpace Mono:47\nSpecial Elite:4\nSpecial Gothic Condensed One:4\nSpecial Gothic Expanded One:4\nSpecial Gothic:4567\nSpectral SC:2345678\nSpectral:2345678\nSpicy Rice:4\nSpinnaker:4\nSpirax:4\nSplash:4\nSpline Sans Mono:34567\nSpline Sans:34567\nSquada One:4\nSquare Peg:4\nSree Krushnadevaraya:4\nSriracha:4\nSrisakdi:47\nStaatliches:4\nStack Sans Headline:234567\nStack Sans Notch:234567\nStack Sans Text:234567\nStalemate:4\nStalinist One:4\nStardos Stencil:47\nStick No Bills:2345678\nStick:4\nStint Ultra Condensed:4\nStint Ultra Expanded:4\nStoke:34\nStory Script:4\nStrait:4\nStrichpunkt Sans:456789\nStyle Script:4\nStylish:4\nSue Ellen Francisco:4\nSuez One:4\nSulphur Point:347\nSumana:47\nSunflower:357\nSunshiney:4\nSupermercado One:4\nSura:47\nSuranna:4\nSuravaram:4\nSuwannaphum:13479\nSwanky and Moo Moo:4\nSyncopate:47\nSyne Mono:4\nSyne Tactile:4\nSyne:45678\nTASA Explorer:45678\nTASA Orbiter:45678\nTac One:4\nTagesschrift:4\nTai Heritage Pro:47\nTajawal:2345789\nTangerine:47\nTapestry:4\nTaprom:4\nTauri:4\nTaviraj:123456789\nTeachers:45678\nTeko:34567\nTektur:456789\nTelex:4\nTenali Ramakrishna:4\nTenor Sans:4\nText Me One:4\nTexturina:123456789\nThasadith:47\nThe Girl Next Door:4\nThe Nautigal:47\nTienne:479\nTikTok Sans:3456789\nTillana:45678\nTilt Neon:4\nTilt Prism:4\nTilt Warp:4\nTimmana:4\nTinos:47\nTiny5 Duo:123456789\nTiny5:123456789\nTiro Bangla:4\nTiro Devanagari Hindi:4\nTiro Devanagari Marathi:4\nTiro Devanagari Sanskrit:4\nTiro Gurmukhi:4\nTiro Kannada:4\nTiro Tamil:4\nTiro Telugu:4\nTirra:456789\nTitan One:4\nTitillium Web:234679\nTomorrow:123456789\nTourney:123456789\nTrade Winds:4\nTrain One:4\nTriodion:4\nTrirong:123456789\nTrispace:12345678\nTrocchi:4\nTrochut:47\nTruculenta:123456789\nTrykker:4\nTsukimi Rounded:34567\nTuffy:47\nTulpen One:4\nTurret Road:234578\nTwinkle Star:4\nUbuntu Condensed:4\nUbuntu Mono:47\nUbuntu Sans Mono:4567\nUbuntu Sans:12345678\nUbuntu:3457\nUchen:4\nUltra:4\nUnbounded:23456789\nUncial Antiqua:4\nUnderdog:4\nUnica One:4\nUnifrakturCook:7\nUnifrakturMaguntia:4\nUnkempt:47\nUnlock:4\nUnna:47\nUoqMunThenKhung:4\nUpdock:4\nUrbanist:123456789\nVT323:4\nValley Sans:123456789\nVampiro One:4\nVarela Round:4\nVarela:4\nVarta:34567\nVast Shadow:4\nVazirmatn:123456789\nVend Sans:34567\nVesper Libre:4579\nViaoda Libre:4\nVibes:4\nVibur:4\nVictor Mono:1234567\nVidaloka:4\nViga:4\nVina Sans:4\nVoces:4\nVolkhov:47\nVollkorn SC:4679\nVollkorn:456789\nVoltaire:4\nVujahday Script:4\nWDXL Lubrifont JP N:4\nWDXL Lubrifont SC:4\nWDXL Lubrifont TC:4\nWaiting for the Sunrise:4\nWallpoet:4\nWalter Turncoat:4\nWarnes:4\nWater Brush:4\nWaterfall:4\nWavefont:123456789\nWellfleet:4\nWendy One:4\nWhisper:4\nWindSong:45\nWinky Rough:3456789\nWinky Sans:3456789\nWire One:4\nWittgenstein:456789\nWix Madefor Display:45678\nWix Madefor Text:45678\nWork Sans:123456789\nWorkbench:4\nXanh Mono:4\nXmind:123456789\nYaldevi:234567\nYanone Kaffeesatz:234567\nYantramanav:134579\nYarndings 12 Charted:4\nYarndings 12:4\nYarndings 20 Charted:4\nYarndings 20:4\nYatra One:4\nYellowtail:4\nYeon Sung:4\nYeseva One:4\nYesteryear:4\nYomogi:4\nYoung Serif:4\nYrsa:34567\nYsabeau Infant:123456789\nYsabeau Office:123456789\nYsabeau SC:123456789\nYsabeau:123456789\nYuji Boku:4\nYuji Hentaigana Akari:4\nYuji Hentaigana Akebono:4\nYuji Mai:4\nYuji Syuku:4\nYusei Magic:4\nYuyu Short:4\nYuyu:4\nZCOOL KuaiLe:4\nZCOOL QingKe HuangYou:4\nZCOOL XiaoWei:4\nZain:234789\nZalando Sans Expanded:23456789\nZalando Sans SemiExpanded:23456789\nZalando Sans:23456789\nZen Antique Soft:4\nZen Antique:4\nZen Dots:4\nZen Kaku Gothic Antique:34579\nZen Kaku Gothic New:34579\nZen Kurenaido:4\nZen Loop:4\nZen Maru Gothic:34579\nZen Old Mincho:45679\nZen Tokyo Zoo:4\nZeyada:4\nZhi Mang Xing:4\nZilla Slab Highlight:47\nZilla Slab:34567";
+const FONT_CDN = "https://cdn.jsdelivr.net/npm/@expo-google-fonts/";
+const WEIGHT_FILE_NAMES = { 100:"Thin", 200:"ExtraLight", 300:"Light", 400:"Regular", 500:"Medium", 600:"SemiBold", 700:"Bold", 800:"ExtraBold", 900:"Black" };
+const GFONT_LIST = GFONT_INDEX.split("\n").filter(Boolean).map(e => {
+  const i = e.lastIndexOf(":");
+  return { name: e.slice(0, i), weights: e.slice(i + 1).split("").map(d => (+d) * 100) };
+});
+function slugOf(name){ return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
+const fontFaceCache = {};
+async function loadCanvasFont(familyName, weight){
+  const fam = GFONT_LIST.find(f => f.name.toLowerCase() === String(familyName).toLowerCase());
+  const name = fam ? fam.name : String(familyName);
+  let w = weight || 700;
+  if(fam && !fam.weights.includes(w)){
+    w = fam.weights.slice().sort((a, b) => Math.abs(a - w) - Math.abs(b - w))[0] || 400;
+  }
+  const key = name + "|" + w;
+  if(fontFaceCache[key]) return fontFaceCache[key];
+  const flat = name.replace(/[^A-Za-z0-9]/g, "");
+  const file = flat + "_" + w + (WEIGHT_FILE_NAMES[w] || "Regular") + ".ttf";
+  const pkg = slugOf(name);
+  let lastErr = null;
+  for(const ver of ["0.2.3", "0.2.0"]){
+    try{
+      const ff = new FontFace(name, `url(${FONT_CDN}${pkg}@${ver}/${file})`, { weight: String(w) });
+      await ff.load();
+      document.fonts.add(ff);
+      fontFaceCache[key] = { family: name, weight: w };
+      return fontFaceCache[key];
+    }catch(e){ lastErr = e; }
+  }
+  throw new Error("Font \u201C" + name + "\u201D could not be downloaded. It was NOT swapped for another font — pick a different family or upload its .ttf/.otf file.");
+}
+async function loadUploadedFont(file){
+  const buf = await file.arrayBuffer();
+  const name = file.name.replace(/\.(ttf|otf)$/i, "").replace(/[_-]+/g, " ").trim() || "Uploaded font";
+  const ff = new FontFace(name, buf, { weight: "400" });
+  await ff.load();
+  document.fonts.add(ff);
+  fontFaceCache[name + "|400"] = { family: name, weight: 400 };
+  if(!GFONT_LIST.find(f => f.name === name)) GFONT_LIST.push({ name, weights: [400] });
+  return name;
+}
+
+/* ================= state ================= */
+const SW = 1500, SH = 1000, LS = 1000;
+const LAYER_DEFS = [
+  { id:"background", name:"Background" },
+  { id:"surface", name:"Surface" },
+  { id:"shadow", name:"Shadow" },
+  { id:"object", name:"Object" },
+  { id:"design", name:"Design" },
+  { id:"shading", name:"Shading" },
+  { id:"details", name:"Details" }
+];
+function defaultLayers(){ return LAYER_DEFS.map(d => ({ id: d.id, visible: true, opacity: 1 })); }
+function defaultDesign(objId){
+  const screenObj = ["phone", "tablet", "laptop"].includes(objId);
+  return {
+    source: screenObj ? "gradient" : "text",
+    text: screenObj ? "" : objId === "book" ? "FIELD NOTES" : objId === "poster" ? "LESS BUT BETTER" : "YOUR LOGO",
+    sub: objId === "book" ? "A FIELD GUIDE" : "",
+    font: "Poppins", fontWeight: 700, textColor: "#ffffff",
+    pattern: "dots", c1: "#1e2a52", c2: "#f6ecd9",
+    g1: "#2563eb", g2: "#7b3fa0",
+    scale: 1, offX: 0, offY: 0, rot: 0,
+    imgSrc: null
+  };
+}
+let _uid = 1;
+const state = {
+  object: "tshirt", scene: "studio", angle: "front",
+  bgColor: "#e9e7e2", objColor: "#f2f2f0",
+  objX: 750, objY: 520, objScale: 1,
+  design: defaultDesign("tshirt"),
+  layers: defaultLayers(),
+  selLayer: "design",
+  prompt: ""
+};
+state.design.textColor = "#1e2a52";
+let designImg = null; /* HTMLImageElement for uploads, rebuilt from design.imgSrc */
+function layerById(id){ return state.layers.find(l => l.id === id); }
+function setDesignImage(src){
+  return new Promise(res => {
+    if(!src){ designImg = null; res(); return; }
+    const im = new Image();
+    im.onload = () => { designImg = im; res(); };
+    im.onerror = () => { designImg = null; res(); };
+    im.src = src;
+  });
+}
+
+/* history (snapshots keep imgSrc data URL, never the element) */
+let hist = [], histIdx = -1;
+function snapshot(){ return JSON.stringify(state); }
+function pushHist(){
+  hist = hist.slice(0, histIdx + 1);
+  hist.push(snapshot());
+  if(hist.length > 60) hist.shift();
+  histIdx = hist.length - 1;
+  syncHistButtons();
+}
+async function restore(json){
+  const s = JSON.parse(json);
+  Object.assign(state, s);
+  await setDesignImage(state.design.imgSrc);
+  update(false);
+}
+function syncHistButtons(){ $("btnUndo").disabled = histIdx <= 0; $("btnRedo").disabled = histIdx >= hist.length - 1; }
+
+/* ================= perspective warp ================= */
+function bilerp(q, u, v){
+  const tx = q[0][0] + (q[1][0] - q[0][0]) * u, ty = q[0][1] + (q[1][1] - q[0][1]) * u;
+  const bx = q[3][0] + (q[2][0] - q[3][0]) * u, by = q[3][1] + (q[2][1] - q[3][1]) * u;
+  return [tx + (bx - tx) * v, ty + (by - ty) * v];
+}
+function triDraw(g, img, s, d){
+  const den = (s[1][0] - s[0][0]) * (s[2][1] - s[0][1]) - (s[2][0] - s[0][0]) * (s[1][1] - s[0][1]);
+  if(Math.abs(den) < 1e-9) return;
+  const a = ((d[1][0] - d[0][0]) * (s[2][1] - s[0][1]) - (d[2][0] - d[0][0]) * (s[1][1] - s[0][1])) / den;
+  const c = ((d[2][0] - d[0][0]) * (s[1][0] - s[0][0]) - (d[1][0] - d[0][0]) * (s[2][0] - s[0][0])) / den;
+  const b = ((d[1][1] - d[0][1]) * (s[2][1] - s[0][1]) - (d[2][1] - d[0][1]) * (s[1][1] - s[0][1])) / den;
+  const dd = ((d[2][1] - d[0][1]) * (s[1][0] - s[0][0]) - (d[1][1] - d[0][1]) * (s[2][0] - s[0][0])) / den;
+  const e = d[0][0] - a * s[0][0] - c * s[0][1];
+  const f = d[0][1] - b * s[0][0] - dd * s[0][1];
+  g.save();
+  g.beginPath();
+  g.moveTo(d[0][0], d[0][1]); g.lineTo(d[1][0], d[1][1]); g.lineTo(d[2][0], d[2][1]);
+  g.closePath(); g.clip();
+  g.transform(a, b, c, dd, e, f);
+  g.drawImage(img, 0, 0);
+  g.restore();
+}
+function warpDraw(g, img, mapFn, nu, nv){
+  const W = img.width, H = img.height;
+  for(let i = 0; i < nu; i++){
+    for(let j = 0; j < nv; j++){
+      const u0 = i / nu, u1 = (i + 1) / nu, v0 = j / nv, v1 = (j + 1) / nv;
+      let p00 = mapFn(u0, v0), p10 = mapFn(u1, v0), p11 = mapFn(u1, v1), p01 = mapFn(u0, v1);
+      const cx = (p00[0] + p11[0]) / 2, cy = (p00[1] + p11[1]) / 2;
+      const ex = p => { const dx = p[0] - cx, dy = p[1] - cy, l = Math.hypot(dx, dy) || 1; return [p[0] + dx / l * 0.6, p[1] + dy / l * 0.6]; };
+      p00 = ex(p00); p10 = ex(p10); p11 = ex(p11); p01 = ex(p01);
+      const s00 = [u0 * W, v0 * H], s10 = [u1 * W, v0 * H], s11 = [u1 * W, v1 * H], s01 = [u0 * W, v1 * H];
+      triDraw(g, img, [s00, s10, s11], [p00, p10, p11]);
+      triDraw(g, img, [s00, s11, s01], [p00, p11, p01]);
+    }
+  }
+}
+
+/* ================= design canvas ================= */
+function coverDraw(g, img, x, y, w, h){
+  const s = Math.max(w / img.width, h / img.height);
+  const dw = img.width * s, dh = img.height * s;
+  g.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+function wrapLines(g, text, maxW){
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const lines = []; let cur = "";
+  for(const w of words){
+    const t = cur ? cur + " " + w : w;
+    if(g.measureText(t).width > maxW && cur){ lines.push(cur); cur = w; }
+    else cur = t;
+  }
+  if(cur) lines.push(cur);
+  return lines.length ? lines : [""];
+}
+function drawLogoText(g, W, H){
+  const d = state.design;
+  g.fillStyle = d.textColor;
+  g.textAlign = "center"; g.textBaseline = "middle";
+  let size = Math.round(W * 0.196);
+  g.font = `${d.fontWeight} ${size}px "${d.font}"`;
+  let lines = wrapLines(g, d.text || "YOUR LOGO", W * 0.86);
+  let widest = Math.max(...lines.map(l => g.measureText(l).width));
+  if(widest > W * 0.86){ size = Math.floor(size * (W * 0.86) / widest); g.font = `${d.fontWeight} ${size}px "${d.font}"`; lines = wrapLines(g, d.text || "YOUR LOGO", W * 0.88); }
+  const lh = size * 1.1;
+  const hasSub = !!(d.sub && d.sub.trim());
+  const totalH = lines.length * lh + (hasSub ? size * 0.62 : 0);
+  let y = H / 2 - totalH / 2 + lh / 2;
+  if(hasSub){
+    g.fillRect(W / 2 - 58, y - lh * 0.72, 116, Math.max(7, size * 0.055));
+  }
+  for(const l of lines){ g.fillText(l, W / 2, y); y += lh; }
+  if(hasSub){
+    try{ g.letterSpacing = Math.round(size * 0.14) + "px"; }catch(e){}
+    g.font = `600 ${Math.round(size * 0.30)}px "${d.font}"`;
+    g.fillText(d.sub.toUpperCase(), W / 2, y + size * 0.08);
+    try{ g.letterSpacing = "0px"; }catch(e){}
+  }
+}
+function starPath(g, cx, cy, rO, rI){
+  g.beginPath();
+  for(let i = 0; i < 10; i++){
+    const r = i % 2 ? rI : rO, a = -Math.PI / 2 + i * Math.PI / 5;
+    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+    i ? g.lineTo(x, y) : g.moveTo(x, y);
+  }
+  g.closePath();
+}
+function drawPattern(g, W, H){
+  const d = state.design, x0 = -W * 0.3, y0 = -H * 0.3, PW = W * 1.6, PH = H * 1.6, u = W / 900;
+  g.fillStyle = d.c1; g.fillRect(x0, y0, PW, PH);
+  g.fillStyle = d.c2; g.strokeStyle = d.c2;
+  if(d.pattern === "dots"){
+    const sp = 124 * u;
+    for(let r = 0, y = y0 + sp / 2; y < y0 + PH; y += sp, r++)
+      for(let x = x0 + sp / 2 + (r % 2 ? sp / 2 : 0); x < x0 + PW; x += sp){ g.beginPath(); g.arc(x, y, 25 * u, 0, 7); g.fill(); }
+  } else if(d.pattern === "stripes"){
+    g.save(); g.translate(W / 2, H / 2); g.rotate(-0.55);
+    const M = Math.max(W, H);
+    for(let x = -M; x < M; x += 118 * u) g.fillRect(x, -M, 54 * u, M * 2);
+    g.restore();
+  } else if(d.pattern === "checker"){
+    const sq = 118 * u;
+    for(let i = 0, x = x0; x < x0 + PW; x += sq, i++)
+      for(let j = 0, y = y0; y < y0 + PH; y += sq, j++)
+        if((i + j) % 2) g.fillRect(x, y, sq, sq);
+  } else if(d.pattern === "waves"){
+    g.lineWidth = 17 * u; g.lineCap = "round";
+    for(let y = y0 + 30 * u; y < y0 + PH; y += 76 * u){
+      g.beginPath();
+      for(let x = x0; x <= x0 + PW; x += 14){ const yy = y + Math.sin((x - x0) / (74 * u)) * 15 * u; x === x0 ? g.moveTo(x, yy) : g.lineTo(x, yy); }
+      g.stroke();
+    }
+  } else if(d.pattern === "stars"){
+    const sp = 152 * u;
+    for(let r = 0, y = y0 + sp / 2; y < y0 + PH; y += sp, r++)
+      for(let x = x0 + sp / 2 + (r % 2 ? sp / 2 : 0); x < x0 + PW; x += sp){ starPath(g, x, y, 31 * u, 13 * u); g.fill(); }
+  } else { /* grid */
+    g.lineWidth = 11 * u;
+    for(let x = x0; x < x0 + PW; x += 86 * u){ g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 + PH); g.stroke(); }
+    for(let y = y0; y < y0 + PH; y += 86 * u){ g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + PW, y); g.stroke(); }
+  }
+}
+function buildDesignCanvas(res){
+  const def = OBJECTS[state.object];
+  const qw = Math.hypot(def.quad[1][0] - def.quad[0][0], def.quad[1][1] - def.quad[0][1]);
+  const qh = Math.hypot(def.quad[3][0] - def.quad[0][0], def.quad[3][1] - def.quad[0][1]);
+  let W, H;
+  if(qh <= qw){ W = 900; H = clamp(Math.round(900 * qh / qw), 320, 900); }
+  else { H = 1200; W = clamp(Math.round(1200 * qw / qh), 320, 1000); }
+  const cv = document.createElement("canvas");
+  const s = res || 1;
+  cv.width = W * s; cv.height = H * s;
+  const g = cv.getContext("2d");
+  g.scale(s, s);
+  const d = state.design;
+  g.save();
+  g.translate(W / 2 + d.offX * W * 0.33, H / 2 + d.offY * H * 0.33);
+  g.rotate(d.rot * Math.PI / 180);
+  g.scale(d.scale, d.scale);
+  g.translate(-W / 2, -H / 2);
+  if(d.source === "upload"){
+    if(designImg) coverDraw(g, designImg, 0, 0, W, H);
+    else { g.fillStyle = "#dfe3ea"; g.fillRect(-W * 0.3, -H * 0.3, W * 1.6, H * 1.6); g.fillStyle = "#66707e"; g.font = "600 44px Poppins, sans-serif"; g.textAlign = "center"; g.fillText("Upload a design", W / 2, H / 2); }
+  }
+  else if(d.source === "pattern") drawPattern(g, W, H);
+  else if(d.source === "gradient"){
+    const gr = g.createLinearGradient(-W * 0.3, -H * 0.3, W * 1.3, H * 1.3);
+    gr.addColorStop(0, d.g1); gr.addColorStop(1, d.g2);
+    g.fillStyle = gr; g.fillRect(-W * 0.3, -H * 0.3, W * 1.6, H * 1.6);
+    if(d.text && d.text.trim()) drawLogoText(g, W, H);
+  }
+  else drawLogoText(g, W, H);
+  g.restore();
+  return cv;
+}
+
+/* ================= canvas path helpers ================= */
+function rr(g, x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function ell(g, cx, cy, rx, ry){ g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); }
+function vGrad(g, x, y, w, h, stops){ const gr = g.createLinearGradient(0, y, 0, y + h); for(const [o, c] of stops) gr.addColorStop(o, c); g.fillStyle = gr; g.fillRect(x, y, w, h); }
+function hGrad(g, x, y, w, h, stops){ const gr = g.createLinearGradient(x, 0, x + w, 0); for(const [o, c] of stops) gr.addColorStop(o, c); g.fillStyle = gr; g.fillRect(x, y, w, h); }
+function folds(g, y0, y1, bands, strength){
+  const N = 18, sh = (y1 - y0) / N;
+  for(let i = 0; i < N; i++){
+    const t = i / (N - 1);
+    const env = Math.min(1, Math.min(t, 1 - t) * 4);
+    const e = env * env * (3 - 2 * env);
+    if(e <= 0.01) continue;
+    const yy = Math.round(y0 + i * sh), hh = Math.round(y0 + (i + 1) * sh) - yy;
+    if(hh <= 0) continue;
+    for(const bx of bands){
+      let gr = g.createLinearGradient(bx - 36, 0, bx + 36, 0);
+      gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(0.5, `rgba(0,0,0,${(strength * e).toFixed(3)})`); gr.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = gr; g.fillRect(bx - 36, yy, 72, hh);
+      gr = g.createLinearGradient(bx + 12, 0, bx + 56, 0);
+      gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(0.5, `rgba(255,255,255,${(strength * 0.65 * e).toFixed(3)})`); gr.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = gr; g.fillRect(bx + 12, yy, 44, hh);
+    }
+  }
+}
+function glare(g, x, y, w, h){
+  const gr = g.createLinearGradient(x, y, x + w, y + h);
+  gr.addColorStop(0, "rgba(255,255,255,0.20)"); gr.addColorStop(0.32, "rgba(255,255,255,0.05)"); gr.addColorStop(0.52, "rgba(255,255,255,0)");
+  g.fillStyle = gr; g.fillRect(x, y, w, h);
+  const gr2 = g.createLinearGradient(0, y + h * 0.8, 0, y + h);
+  gr2.addColorStop(0, "rgba(255,255,255,0)"); gr2.addColorStop(1, "rgba(255,255,255,0.07)");
+  g.fillStyle = gr2; g.fillRect(x, y, w, h);
+}
+const SKIN = "#e2a67f", SKIN_D = "#c08357", SKIN_L = "#f2c49c";
+
+/* ================= objects (local space 1000 × 1000) ================= */
+const OBJECTS = {
+/* ---------- PHONE ---------- */
+phone: {
+  name: "Phone", box: [290, 60, 520, 880], defObj: "#23262d", side: true,
+  quad: [[352, 102], [648, 102], [648, 898], [352, 898]],
+  path(g){ rr(g, 335, 80, 330, 840, 58); },
+  clip(g){ rr(g, 352, 102, 296, 796, 42); g.clip(); },
+  base(g){
+    const c = state.objColor;
+    if(state.scene === "hand"){
+      g.fillStyle = SKIN; ell(g, 520, 950, 150, 56); g.fill();
+      g.fillStyle = SKIN;
+      for(const y of [296, 414, 532, 640]){ rr(g, 626, y, 112, 66, 30); g.fill(); }
+      g.fillStyle = "rgba(0,0,0,0.10)";
+      for(const y of [296, 414, 532, 640]){ rr(g, 626, y + 44, 112, 22, 11); g.fill(); }
+    }
+    this.path(g);
+    const gr = g.createLinearGradient(335, 0, 665, 0);
+    gr.addColorStop(0, shade(c, -16)); gr.addColorStop(0.5, shade(c, 8)); gr.addColorStop(1, shade(c, -20));
+    g.fillStyle = gr; g.fill();
+    rr(g, 352, 102, 296, 796, 42); g.fillStyle = "#0a0c0f"; g.fill();
+  },
+  shade(g){
+    g.save(); this.clip(g); glare(g, 352, 102, 296, 796);
+    if(state.scene === "hand"){ const gr = g.createLinearGradient(618, 0, 665, 0); gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,0.16)"); g.fillStyle = gr; g.fillRect(618, 102, 47, 796); }
+    g.restore();
+    g.save(); this.path(g); g.clip();
+    const gr = g.createLinearGradient(335, 0, 665, 0);
+    gr.addColorStop(0, "rgba(255,255,255,0.13)"); gr.addColorStop(0.06, "rgba(255,255,255,0)"); gr.addColorStop(0.94, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,0.20)");
+    g.fillStyle = gr; g.fillRect(335, 80, 330, 840); g.restore();
+  },
+  details(g){
+    const c = state.objColor;
+    rr(g, 665, 238, 7, 58, 3); g.fillStyle = shade(c, -32); g.fill();
+    rr(g, 665, 312, 7, 92, 3); g.fill();
+    rr(g, 461, 121, 78, 19, 9); g.fillStyle = "#0a0c0f"; g.fill();
+    g.fillStyle = "rgba(255,255,255,0.20)"; ell(g, 500, 130, 16, 3); g.fill();
+    if(state.scene === "hand"){
+      for(const y of [296, 414, 532, 640]){ rr(g, 612, y + 5, 54, 57, 22); g.fillStyle = SKIN_L; g.fill(); g.strokeStyle = "rgba(0,0,0,0.10)"; g.lineWidth = 2; g.stroke(); }
+      g.save(); g.translate(350, 622); g.rotate(0.42);
+      rr(g, -25, -102, 57, 198, 28); g.fillStyle = SKIN; g.fill();
+      ell(g, 3, -74, 13, 19); g.fillStyle = "rgba(246,220,199,0.9)"; g.fill();
+      g.restore();
+    }
+  }
+},
+/* ---------- TABLET ---------- */
+tablet: {
+  name: "Tablet", box: [198, 124, 660, 752], defObj: "#23262d", side: true,
+  quad: [[240, 166], [760, 166], [760, 834], [240, 834]],
+  path(g){ rr(g, 215, 140, 570, 720, 36); },
+  clip(g){ rr(g, 240, 166, 520, 668, 18); g.clip(); },
+  base(g){
+    const c = state.objColor;
+    if(state.scene === "hand"){
+      g.fillStyle = SKIN;
+      for(const y of [300, 430, 560, 668]){ rr(g, 746, y, 106, 64, 30); g.fill(); }
+    }
+    this.path(g);
+    const gr = g.createLinearGradient(215, 0, 785, 0);
+    gr.addColorStop(0, shade(c, -16)); gr.addColorStop(0.5, shade(c, 8)); gr.addColorStop(1, shade(c, -20));
+    g.fillStyle = gr; g.fill();
+    rr(g, 240, 166, 520, 668, 18); g.fillStyle = "#0a0c0f"; g.fill();
+  },
+  shade(g){
+    g.save(); this.clip(g); glare(g, 240, 166, 520, 668); g.restore();
+    g.save(); this.path(g); g.clip();
+    const gr = g.createLinearGradient(215, 0, 785, 0);
+    gr.addColorStop(0, "rgba(255,255,255,0.12)"); gr.addColorStop(0.05, "rgba(255,255,255,0)"); gr.addColorStop(0.96, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,0.18)");
+    g.fillStyle = gr; g.fillRect(215, 140, 570, 720); g.restore();
+  },
+  details(g){
+    ell(g, 500, 153, 5, 5); g.fillStyle = "#0a0c0f"; g.fill();
+    if(state.scene === "hand"){
+      for(const y of [300, 430, 560, 668]){ rr(g, 732, y + 5, 52, 55, 20); g.fillStyle = SKIN_L; g.fill(); g.strokeStyle = "rgba(0,0,0,0.10)"; g.lineWidth = 2; g.stroke(); }
+      g.save(); g.translate(230, 566); g.rotate(0.42);
+      rr(g, -25, -100, 57, 196, 28); g.fillStyle = SKIN; g.fill();
+      ell(g, 3, -72, 13, 19); g.fillStyle = "rgba(246,220,199,0.9)"; g.fill();
+      g.restore();
+    }
+  }
+},
+/* ---------- LAPTOP ---------- */
+laptop: {
+  name: "Laptop", box: [80, 105, 840, 580], defObj: "#c9ccd4", side: true,
+  quad: [[192, 142], [808, 142], [808, 568], [192, 568]],
+  path(g){ rr(g, 170, 120, 660, 470, 18); },
+  clip(g){ rr(g, 192, 142, 616, 426, 8); g.clip(); },
+  base(g){
+    const c = state.objColor;
+    this.path(g);
+    const gr = g.createLinearGradient(170, 0, 830, 0);
+    gr.addColorStop(0, shade(c, -14)); gr.addColorStop(0.5, shade(c, 6)); gr.addColorStop(1, shade(c, -16));
+    g.fillStyle = gr; g.fill();
+    rr(g, 192, 142, 616, 426, 8); g.fillStyle = "#0a0c0f"; g.fill();
+    /* deck */
+    g.beginPath();
+    g.moveTo(122, 592); g.lineTo(878, 592); g.lineTo(912, 674); g.lineTo(88, 674); g.closePath();
+    const dg = g.createLinearGradient(0, 592, 0, 674);
+    dg.addColorStop(0, shade(c, 16)); dg.addColorStop(1, shade(c, -12));
+    g.fillStyle = dg; g.fill();
+    rr(g, 308, 604, 384, 30, 6); g.fillStyle = "rgba(0,0,0,0.10)"; g.fill();
+    rr(g, 444, 642, 112, 20, 5); g.fillStyle = "rgba(0,0,0,0.09)"; g.fill();
+    g.fillStyle = "rgba(0,0,0,0.20)"; g.fillRect(122, 588, 756, 4);
+  },
+  shade(g){ g.save(); this.clip(g); glare(g, 192, 142, 616, 426); g.restore(); },
+  details(g){ ell(g, 500, 131, 4, 4); g.fillStyle = "#0a0c0f"; g.fill(); }
+},
+/* ---------- BOOK ---------- */
+book: {
+  name: "Book", box: [300, 108, 414, 784], defObj: "#1d5c38", side: true,
+  quad: [[362, 162], [668, 162], [668, 838], [362, 838]],
+  path(g){ rr(g, 310, 120, 382, 760, 10); },
+  clip(g){ rr(g, 354, 154, 326, 692, 5); g.clip(); },
+  base(g){
+    const c = state.objColor;
+    g.fillStyle = "#efe6d0"; g.fillRect(686, 134, 17, 732);
+    g.strokeStyle = "rgba(0,0,0,0.06)"; g.lineWidth = 1;
+    for(let y = 142; y < 862; y += 7){ g.beginPath(); g.moveTo(687, y); g.lineTo(702, y); g.stroke(); }
+    this.path(g);
+    const gr = g.createLinearGradient(310, 0, 692, 0);
+    gr.addColorStop(0, shade(c, -4)); gr.addColorStop(0.12, shade(c, 10)); gr.addColorStop(1, shade(c, -8));
+    g.fillStyle = gr; g.fill();
+    g.save(); this.path(g); g.clip();
+    g.fillStyle = shade(c, -22); g.fillRect(310, 120, 30, 760);
+    g.restore();
+  },
+  shade(g){
+    g.save(); this.path(g); g.clip();
+    hGrad(g, 310, 120, 150, 760, [[0, "rgba(0,0,0,0.30)"], [1, "rgba(0,0,0,0)"]]);
+    hGrad(g, 600, 120, 92, 760, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.12)"]]);
+    vGrad(g, 310, 120, 382, 170, [[0, "rgba(255,255,255,0.08)"], [1, "rgba(255,255,255,0)"]]);
+    g.restore();
+  },
+  details(g){
+    g.strokeStyle = "rgba(0,0,0,0.28)"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(347, 128); g.lineTo(347, 872); g.stroke();
+    rr(g, 354, 154, 326, 692, 5); g.strokeStyle = "rgba(255,255,255,0.16)"; g.lineWidth = 2; g.stroke();
+  }
+},
+/* ---------- POSTER ---------- */
+poster: {
+  name: "Poster", box: [260, 90, 480, 820], defObj: "#23272e", side: true,
+  quad: [[294, 124], [706, 124], [706, 876], [294, 876]],
+  path(g){ rr(g, 272, 102, 456, 796, 6); },
+  clip(g){ rr(g, 294, 124, 412, 752, 2); g.clip(); },
+  base(g){
+    const c = state.objColor;
+    this.path(g); g.fillStyle = c; g.fill();
+    rr(g, 283, 113, 434, 774, 4); g.strokeStyle = "rgba(255,255,255,0.14)"; g.lineWidth = 2; g.stroke();
+    g.save();
+    g.shadowColor = "rgba(0,0,0,0.30)"; g.shadowBlur = 14; g.shadowOffsetY = 4;
+    rr(g, 294, 124, 412, 752, 2); g.fillStyle = "#fdfcf8"; g.fill();
+    g.restore();
+  },
+  shade(g){
+    g.save(); this.clip(g);
+    vGrad(g, 294, 124, 412, 64, [[0, "rgba(0,0,0,0.11)"], [1, "rgba(0,0,0,0)"]]);
+    hGrad(g, 294, 124, 46, 752, [[0, "rgba(0,0,0,0.06)"], [1, "rgba(0,0,0,0)"]]);
+    vGrad(g, 294, 800, 412, 76, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.06)"]]);
+    g.restore();
+  },
+  details(g){ rr(g, 294, 124, 412, 752, 2); g.strokeStyle = "rgba(0,0,0,0.16)"; g.lineWidth = 2; g.stroke(); }
+},
+/* ---------- BUSINESS CARD ---------- */
+card: {
+  name: "Business card", box: [185, 292, 670, 476], defObj: "#1e2a52", side: true,
+  quad: [[210, 330], [830, 330], [830, 730], [210, 730]],
+  path(g){ rr(g, 210, 330, 620, 400, 14); },
+  clip(g){ rr(g, 210, 330, 620, 400, 14); g.clip(); },
+  base(g){
+    const c = state.objColor;
+    g.save(); g.translate(520, 530); g.rotate(-0.10);
+    rr(g, -310, -200, 620, 400, 14); g.fillStyle = c; g.fill();
+    rr(g, -310, -200, 620, 400, 14); g.strokeStyle = "rgba(255,255,255,0.20)"; g.lineWidth = 2; g.stroke();
+    g.restore();
+    g.save();
+    g.shadowColor = "rgba(0,0,0,0.28)"; g.shadowBlur = 22; g.shadowOffsetY = 10;
+    this.path(g); g.fillStyle = "#ffffff"; g.fill();
+    g.restore();
+  },
+  shade(g){
+    g.save(); this.clip(g);
+    const gr = g.createLinearGradient(210, 330, 830, 730);
+    gr.addColorStop(0, "rgba(255,255,255,0.07)"); gr.addColorStop(0.5, "rgba(255,255,255,0)"); gr.addColorStop(1, "rgba(0,0,0,0.05)");
+    g.fillStyle = gr; g.fillRect(210, 330, 620, 400);
+    g.restore();
+  },
+  details(g){ this.path(g); g.strokeStyle = "rgba(0,0,0,0.12)"; g.lineWidth = 2; g.stroke(); }
+}
+};
+
+Object.assign(OBJECTS, {
+/* ---------- T-SHIRT ---------- */
+tshirt: {
+  name: "T-shirt", box: [206, 138, 588, 682], defObj: "#f2f2f0",
+  quad: [[392, 306], [608, 306], [608, 548], [392, 548]],
+  path(g){
+    g.beginPath();
+    g.moveTo(424, 150);
+    g.quadraticCurveTo(500, 198, 576, 150);
+    g.lineTo(652, 172);
+    g.quadraticCurveTo(730, 230, 782, 292);
+    g.lineTo(732, 388);
+    g.quadraticCurveTo(684, 366, 646, 348);
+    g.lineTo(654, 806);
+    g.lineTo(346, 806);
+    g.lineTo(354, 348);
+    g.quadraticCurveTo(316, 366, 268, 388);
+    g.lineTo(218, 292);
+    g.quadraticCurveTo(270, 230, 348, 172);
+    g.closePath();
+  },
+  base(g){
+    const c = state.objColor;
+    this.path(g);
+    const gr = g.createLinearGradient(0, 140, 0, 815);
+    gr.addColorStop(0, shade(c, 5)); gr.addColorStop(1, shade(c, -5));
+    g.fillStyle = gr; g.fill();
+  },
+  shade(g){
+    g.save(); this.path(g); g.clip();
+    folds(g, 290, 796, [404, 482, 566, 634], 0.10);
+    for(const [x, y] of [[358, 358], [642, 358]]){
+      const rg = g.createRadialGradient(x, y, 6, x, y, 96);
+      rg.addColorStop(0, "rgba(0,0,0,0.13)"); rg.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = rg; g.fillRect(x - 96, y - 96, 192, 192);
+    }
+    hGrad(g, 346, 140, 52, 666, [[0, "rgba(0,0,0,0.10)"], [1, "rgba(0,0,0,0)"]]);
+    hGrad(g, 602, 140, 52, 666, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.10)"]]);
+    vGrad(g, 340, 740, 320, 66, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.08)"]]);
+    g.restore();
+  },
+  details(g){
+    const c = state.objColor;
+    g.beginPath(); g.moveTo(432, 152); g.quadraticCurveTo(500, 196, 568, 152);
+    g.strokeStyle = shade(c, -18); g.lineWidth = 13; g.stroke();
+    g.beginPath(); g.moveTo(442, 154); g.quadraticCurveTo(500, 188, 558, 154);
+    g.strokeStyle = "rgba(0,0,0,0.14)"; g.lineWidth = 2; g.stroke();
+    g.strokeStyle = "rgba(0,0,0,0.15)"; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(450, 162); g.quadraticCurveTo(398, 170, 356, 184); g.stroke();
+    g.beginPath(); g.moveTo(550, 162); g.quadraticCurveTo(602, 170, 644, 184); g.stroke();
+    g.beginPath(); g.moveTo(726, 374); g.quadraticCurveTo(682, 354, 650, 340); g.stroke();
+    g.beginPath(); g.moveTo(274, 374); g.quadraticCurveTo(318, 354, 350, 340); g.stroke();
+    g.setLineDash([7, 6]);
+    g.beginPath(); g.moveTo(356, 782); g.lineTo(644, 782); g.stroke();
+    g.setLineDash([]);
+  }
+},
+/* ---------- HOODIE ---------- */
+hoodie: {
+  name: "Hoodie", box: [246, 154, 508, 722], defObj: "#2b2f36",
+  quad: [[394, 352], [606, 352], [606, 576], [394, 576]],
+  path(g){
+    g.beginPath();
+    g.moveTo(424, 252);
+    g.quadraticCurveTo(500, 292, 576, 252);
+    g.lineTo(656, 280);
+    g.quadraticCurveTo(736, 318, 742, 470);
+    g.lineTo(676, 512);
+    g.quadraticCurveTo(664, 448, 658, 404);
+    g.lineTo(664, 864);
+    g.lineTo(336, 864);
+    g.lineTo(342, 404);
+    g.quadraticCurveTo(336, 448, 324, 512);
+    g.lineTo(258, 470);
+    g.quadraticCurveTo(264, 318, 344, 280);
+    g.closePath();
+  },
+  base(g){
+    const c = state.objColor;
+    g.beginPath();
+    g.moveTo(352, 302); g.quadraticCurveTo(346, 166, 500, 166); g.quadraticCurveTo(654, 166, 648, 302);
+    g.quadraticCurveTo(582, 262, 500, 262); g.quadraticCurveTo(418, 262, 352, 302);
+    g.closePath();
+    g.fillStyle = shade(c, -7); g.fill();
+    this.path(g);
+    const gr = g.createLinearGradient(0, 240, 0, 870);
+    gr.addColorStop(0, shade(c, 5)); gr.addColorStop(1, shade(c, -6));
+    g.fillStyle = gr; g.fill();
+  },
+  shade(g){
+    g.save(); this.path(g); g.clip();
+    vGrad(g, 330, 246, 340, 130, [[0, "rgba(0,0,0,0.22)"], [1, "rgba(0,0,0,0)"]]);
+    folds(g, 380, 852, [414, 490, 574, 640], 0.11);
+    vGrad(g, 330, 800, 340, 64, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.09)"]]);
+    hGrad(g, 330, 240, 46, 624, [[0, "rgba(0,0,0,0.10)"], [1, "rgba(0,0,0,0)"]]);
+    hGrad(g, 624, 240, 46, 624, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.10)"]]);
+    g.restore();
+  },
+  details(g){
+    const c = state.objColor;
+    g.beginPath();
+    g.moveTo(392, 298); g.quadraticCurveTo(500, 228, 608, 298);
+    g.quadraticCurveTo(562, 256, 500, 256); g.quadraticCurveTo(438, 256, 392, 298);
+    g.closePath();
+    g.fillStyle = shade(c, -26); g.fill();
+    g.lineWidth = 9; g.strokeStyle = "rgba(0,0,0,0.18)"; g.lineCap = "round";
+    g.beginPath(); g.moveTo(480, 296); g.lineTo(470, 398); g.stroke();
+    g.beginPath(); g.moveTo(520, 296); g.lineTo(530, 398); g.stroke();
+    g.lineWidth = 5; g.strokeStyle = "#ededeb";
+    g.beginPath(); g.moveTo(480, 296); g.lineTo(470, 398); g.stroke();
+    g.beginPath(); g.moveTo(520, 296); g.lineTo(530, 398); g.stroke();
+    g.beginPath();
+    g.moveTo(398, 688); g.lineTo(602, 688); g.lineTo(626, 848); g.lineTo(374, 848); g.closePath();
+    g.fillStyle = shade(c, -5); g.fill();
+    g.strokeStyle = "rgba(0,0,0,0.16)"; g.lineWidth = 3; g.stroke();
+    g.strokeStyle = "rgba(0,0,0,0.10)"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(336, 828); g.lineTo(664, 828); g.stroke();
+    g.beginPath(); g.moveTo(336, 846); g.lineTo(664, 846); g.stroke();
+  }
+},
+/* ---------- MUG ---------- */
+mug: {
+  name: "Mug", box: [296, 196, 516, 644], defObj: "#ffffff", warpType: "warp",
+  quad: [[330, 336], [670, 336], [670, 696], [330, 696]],
+  path(g){
+    g.beginPath();
+    g.moveTo(315, 250);
+    g.lineTo(330, 788);
+    g.quadraticCurveTo(332, 824, 368, 824);
+    g.lineTo(632, 824);
+    g.quadraticCurveTo(668, 824, 670, 788);
+    g.lineTo(685, 250);
+    g.quadraticCurveTo(500, 288, 315, 250);
+    g.closePath();
+  },
+  clip(g){ this.path(g); g.clip(); },
+  map(u, v){
+    const th = (u - 0.5) * 2.05;
+    const x = 500 + 185 * Math.sin(th) / Math.sin(1.025);
+    const y = 336 + v * 360 + Math.pow(Math.abs(u - 0.5) * 2, 2) * 16;
+    return [x, y];
+  },
+  base(g){
+    const c = state.objColor;
+    g.save(); g.translate(7, 9);
+    g.beginPath(); g.moveTo(668, 392); g.bezierCurveTo(792, 398, 800, 520, 788, 592); g.bezierCurveTo(778, 668, 720, 694, 664, 696);
+    g.strokeStyle = "rgba(0,0,0,0.10)"; g.lineWidth = 46; g.stroke();
+    g.restore();
+    g.beginPath(); g.moveTo(668, 392); g.bezierCurveTo(792, 398, 800, 520, 788, 592); g.bezierCurveTo(778, 668, 720, 694, 664, 696);
+    g.strokeStyle = shade(c, -5); g.lineWidth = 46; g.stroke();
+    this.path(g);
+    const gr = g.createLinearGradient(315, 0, 685, 0);
+    gr.addColorStop(0, shade(c, -16)); gr.addColorStop(0.34, shade(c, 9)); gr.addColorStop(0.72, shade(c, -2)); gr.addColorStop(1, shade(c, -20));
+    g.fillStyle = gr; g.fill();
+    ell(g, 500, 250, 185, 34); g.fillStyle = shade(c, 14); g.fill();
+    ell(g, 500, 250, 148, 23); g.fillStyle = "#33241a"; g.fill();
+    ell(g, 452, 243, 58, 7); g.fillStyle = "rgba(255,255,255,0.16)"; g.fill();
+  },
+  shade(g){
+    g.save(); this.path(g); g.clip();
+    hGrad(g, 315, 240, 370, 590, [[0, "rgba(0,0,0,0.30)"], [0.16, "rgba(0,0,0,0.05)"], [0.34, "rgba(0,0,0,0)"], [0.8, "rgba(0,0,0,0.04)"], [1, "rgba(0,0,0,0.32)"]]);
+    hGrad(g, 380, 240, 130, 590, [[0, "rgba(255,255,255,0)"], [0.5, "rgba(255,255,255,0.26)"], [1, "rgba(255,255,255,0)"]]);
+    vGrad(g, 315, 252, 370, 58, [[0, "rgba(0,0,0,0.16)"], [1, "rgba(0,0,0,0)"]]);
+    vGrad(g, 315, 760, 370, 64, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.10)"]]);
+    g.restore();
+  },
+  details(g){
+    g.beginPath(); g.moveTo(322, 258); g.quadraticCurveTo(500, 294, 678, 258);
+    g.strokeStyle = "rgba(255,255,255,0.40)"; g.lineWidth = 3; g.stroke();
+    g.beginPath(); g.moveTo(352, 812); g.quadraticCurveTo(500, 828, 648, 812);
+    g.strokeStyle = "rgba(0,0,0,0.10)"; g.lineWidth = 3; g.stroke();
+  }
+},
+/* ---------- TOTE BAG ---------- */
+tote: {
+  name: "Tote bag", box: [258, 158, 484, 742], defObj: "#e3d3b8",
+  quad: [[388, 446], [612, 446], [612, 716], [388, 716]],
+  path(g){
+    g.beginPath();
+    g.moveTo(302, 348); g.lineTo(698, 348); g.lineTo(726, 862);
+    g.quadraticCurveTo(727, 886, 703, 886);
+    g.lineTo(297, 886);
+    g.quadraticCurveTo(273, 886, 274, 862);
+    g.closePath();
+  },
+  clip(g){ this.path(g); g.clip(); },
+  base(g){
+    const c = state.objColor;
+    g.lineCap = "round";
+    for(const [x1, x2, col] of [[380, 478, shade(c, -12)], [522, 620, shade(c, -16)]]){
+      g.beginPath(); g.moveTo(x1, 354); g.quadraticCurveTo((x1 + x2) / 2, 172, x2, 354);
+      g.strokeStyle = col; g.lineWidth = 19; g.stroke();
+    }
+    this.path(g);
+    const gr = g.createLinearGradient(0, 340, 0, 890);
+    gr.addColorStop(0, shade(c, 4)); gr.addColorStop(1, shade(c, -6));
+    g.fillStyle = gr; g.fill();
+  },
+  shade(g){
+    g.save(); this.path(g); g.clip();
+    folds(g, 370, 880, [424, 506, 588], 0.07);
+    hGrad(g, 274, 340, 54, 550, [[0, "rgba(0,0,0,0.10)"], [1, "rgba(0,0,0,0)"]]);
+    hGrad(g, 672, 340, 54, 550, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.10)"]]);
+    vGrad(g, 274, 348, 452, 40, [[0, "rgba(0,0,0,0.09)"], [1, "rgba(0,0,0,0)"]]);
+    vGrad(g, 274, 816, 452, 70, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.08)"]]);
+    g.restore();
+  },
+  details(g){
+    const c = state.objColor;
+    for(const x of [368, 446, 510, 588]){
+      g.fillStyle = shade(c, -7); g.fillRect(x, 336, 32, 44);
+      g.strokeStyle = "rgba(0,0,0,0.15)"; g.lineWidth = 2; g.strokeRect(x, 336, 32, 44);
+    }
+    g.strokeStyle = "rgba(0,0,0,0.16)"; g.lineWidth = 2.5; g.setLineDash([7, 6]);
+    g.beginPath(); g.moveTo(326, 372); g.lineTo(320, 856); g.stroke();
+    g.beginPath(); g.moveTo(674, 372); g.lineTo(680, 856); g.stroke();
+    g.beginPath(); g.moveTo(298, 858); g.lineTo(702, 858); g.stroke();
+    g.setLineDash([]);
+  }
+},
+/* ---------- CAP ---------- */
+cap: {
+  name: "Cap", box: [180, 384, 640, 402], defObj: "#2563eb", warpType: "warp",
+  quad: [[404, 452], [596, 452], [608, 600], [392, 600]],
+  path(g){
+    g.beginPath();
+    g.moveTo(246, 656);
+    g.quadraticCurveTo(240, 404, 500, 396);
+    g.quadraticCurveTo(760, 404, 754, 656);
+    g.quadraticCurveTo(628, 618, 500, 618);
+    g.quadraticCurveTo(372, 618, 246, 656);
+    g.closePath();
+  },
+  clip(g){ this.path(g); g.clip(); },
+  map(u, v){
+    const p = bilerp(this.quad, u, v);
+    p[1] -= Math.sin(u * Math.PI) * 9 * (1 - v);
+    return p;
+  },
+  base(g){
+    const c = state.objColor;
+    this.path(g);
+    const gr = g.createLinearGradient(0, 390, 0, 660);
+    gr.addColorStop(0, shade(c, 8)); gr.addColorStop(1, shade(c, -6));
+    g.fillStyle = gr; g.fill();
+    g.beginPath();
+    g.moveTo(216, 642); g.quadraticCurveTo(500, 572, 784, 642);
+    g.quadraticCurveTo(796, 696, 724, 724);
+    g.quadraticCurveTo(500, 762, 276, 724);
+    g.quadraticCurveTo(204, 696, 216, 642);
+    g.closePath();
+    g.fillStyle = shade(c, -15); g.fill();
+  },
+  shade(g){
+    g.save(); this.path(g); g.clip();
+    const rg = g.createRadialGradient(430, 440, 20, 430, 440, 310);
+    rg.addColorStop(0, "rgba(255,255,255,0.16)"); rg.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = rg; g.fillRect(240, 390, 520, 272);
+    hGrad(g, 566, 390, 188, 272, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.16)"]]);
+    vGrad(g, 240, 545, 520, 73, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.07)"]]);
+    g.restore();
+  },
+  details(g){
+    const c = state.objColor;
+    g.strokeStyle = "rgba(0,0,0,0.13)"; g.lineWidth = 3;
+    for(const [tx, bx, cx] of [[330, 640, 408], [436, 652, 462], [564, 652, 538], [670, 640, 592]]){
+      g.beginPath(); g.moveTo(500, 408); g.quadraticCurveTo(cx, 520, tx, bx); g.stroke();
+    }
+    ell(g, 500, 404, 14, 14); g.fillStyle = shade(c, -15); g.fill();
+    g.strokeStyle = "rgba(0,0,0,0.15)"; g.lineWidth = 2; g.stroke();
+    ell(g, 390, 472, 6, 6); g.fillStyle = shade(c, -20); g.fill();
+    ell(g, 610, 472, 6, 6); g.fill();
+    g.strokeStyle = "rgba(255,255,255,0.26)"; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(240, 652); g.quadraticCurveTo(500, 592, 760, 652); g.stroke();
+    g.strokeStyle = "rgba(255,255,255,0.18)";
+    g.beginPath(); g.moveTo(256, 676); g.quadraticCurveTo(500, 618, 744, 676); g.stroke();
+  }
+}
+});
+/* map functions: default = bilinear over the object's quad */
+for(const id of Object.keys(OBJECTS)){
+  const def = OBJECTS[id];
+  if(!def.map) def.map = (u, v) => bilerp(def.quad, u, v);
+  if(!def.clip) def.clip = null;
+}
+
+/* ================= scene rendering ================= */
+function buildObjectCanvas(res){
+  const s = res || 1;
+  const oc = document.createElement("canvas");
+  oc.width = LS * s; oc.height = LS * s;
+  const g = oc.getContext("2d");
+  g.scale(s, s);
+  const def = OBJECTS[state.object];
+  const designCv = buildDesignCanvas(s);
+  const order = state.layers.filter(l => ["object", "design", "shading", "details"].includes(l.id));
+  for(const L of order){
+    if(!L.visible || L.opacity <= 0) continue;
+    g.save();
+    g.globalAlpha = L.opacity;
+    if(L.id === "object") def.base(g);
+    else if(L.id === "design"){
+      const q = def.quad;
+      if(def.warpType){
+        g.save();
+        if(def.clip) def.clip(g);
+        warpDraw(g, designCv, (u, v) => def.map(u, v), state.object === "mug" ? 84 : 56, 40);
+        g.restore();
+      } else {
+        const rx = Math.min(q[0][0], q[3][0]), ry = Math.min(q[0][1], q[1][1]);
+        const rw = Math.max(q[1][0], q[2][0]) - rx, rh = Math.max(q[2][1], q[3][1]) - ry;
+        g.save();
+        if(def.clip) def.clip(g);
+        g.drawImage(designCv, rx, ry, rw, rh);
+        g.restore();
+      }
+    }
+    else if(L.id === "shading") def.shade(g);
+    else if(L.id === "details") def.details(g);
+    g.restore();
+  }
+  return oc;
+}
+function objMetrics(sceneH){
+  const def = OBJECTS[state.object], box = def.box;
+  const ks = Math.min(880 / box[2], 780 / box[3]) * state.objScale;
+  const dw = box[2] * ks, dh = box[3] * ks;
+  const cx = state.objX, cy = state.objY + (sceneH - SH) / 2;
+  return { box, ks, dw, dh, cx, cy, dx: cx - dw / 2, dy: cy - dh / 2, bottom: cy + dh / 2 };
+}
+function cropCanvas(src, box){
+  const s = src.width / LS;
+  const cv = document.createElement("canvas");
+  cv.width = box[2] * s; cv.height = box[3] * s;
+  cv.getContext("2d").drawImage(src, box[0] * s, box[1] * s, box[2] * s, box[3] * s, 0, 0, box[2] * s, box[3] * s);
+  return cv;
+}
+function drawObjectOnto(g, sceneH, oc){
+  const def = OBJECTS[state.object], m = objMetrics(sceneH);
+  if(state.angle === "angled"){
+    const crop = cropCanvas(oc, m.box);
+    const cg = crop.getContext("2d");
+    cg.globalCompositeOperation = "source-atop";
+    const lg = cg.createLinearGradient(0, 0, crop.width, 0);
+    lg.addColorStop(0, "rgba(0,0,0,0)"); lg.addColorStop(0.7, "rgba(0,0,0,0)"); lg.addColorStop(1, "rgba(0,0,0,0.13)");
+    cg.fillStyle = lg; cg.fillRect(0, 0, crop.width, crop.height);
+    cg.globalCompositeOperation = "source-over";
+    if(def.side){
+      const l2s = p => [m.dx + (p[0] - m.box[0]) * m.ks, m.dy + (p[1] - m.box[1]) * m.ks];
+      const tr = l2s(def.quad[1]), br = l2s(def.quad[2]);
+      const ox = 24 * m.ks, oy = 8 * m.ks;
+      g.fillStyle = shade(state.objColor, -34);
+      g.beginPath();
+      g.moveTo(tr[0], tr[1]); g.lineTo(tr[0] + ox, tr[1] + oy); g.lineTo(br[0] + ox, br[1] + oy); g.lineTo(br[0], br[1]);
+      g.closePath(); g.fill();
+    }
+    const q = [[m.dx, m.dy + m.dh * 0.045], [m.dx + m.dw, m.dy], [m.dx + m.dw, m.dy + m.dh * 0.955], [m.dx, m.dy + m.dh]];
+    const N = 64, sw = crop.width / N;
+    for(let i = 0; i < N; i++){
+      const u0 = i / N, u1 = (i + 1) / N;
+      const tA = bilerp(q, u0, 0), bA = bilerp(q, u0, 1), tB = bilerp(q, u1, 0);
+      g.drawImage(crop, i * sw, 0, sw, crop.height, tA[0], tA[1], Math.max(1, tB[0] - tA[0] + 1.5), bA[1] - tA[1]);
+    }
+  } else if(state.angle === "flatlay"){
+    const s = oc.width / LS;
+    g.save();
+    g.translate(m.cx, m.cy); g.rotate(-0.05);
+    g.drawImage(oc, m.box[0] * s, m.box[1] * s, m.box[2] * s, m.box[3] * s, -m.dw / 2, -m.dh / 2, m.dw, m.dh);
+    g.restore();
+  } else {
+    const s = oc.width / LS;
+    g.drawImage(oc, m.box[0] * s, m.box[1] * s, m.box[2] * s, m.box[3] * s, m.dx, m.dy, m.dw, m.dh);
+  }
+}
+function drawBackground(g, sceneH){
+  const bg = state.bgColor;
+  if(state.scene === "minimal"){
+    g.fillStyle = bg; g.fillRect(0, 0, SW, sceneH);
+    const rg = g.createRadialGradient(SW / 2, sceneH / 2, sceneH * 0.2, SW / 2, sceneH / 2, sceneH * 0.85);
+    rg.addColorStop(0, "rgba(0,0,0,0)"); rg.addColorStop(1, "rgba(0,0,0,0.05)");
+    g.fillStyle = rg; g.fillRect(0, 0, SW, sceneH);
+  } else if(state.scene === "desk"){
+    vGrad(g, 0, 0, SW, sceneH, [[0, shade(bg, 30)], [1, shade(bg, 10)]]);
+  } else if(state.scene === "outdoor"){
+    vGrad(g, 0, 0, SW, sceneH, [[0, shade(bg, 48)], [1, shade(bg, 16)]]);
+    const rg = g.createRadialGradient(1230, 170, 10, 1230, 170, 360);
+    rg.addColorStop(0, "rgba(255,255,255,0.5)"); rg.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = rg; g.fillRect(0, 0, SW, sceneH);
+  } else if(state.scene === "flatlay"){
+    g.fillStyle = bg; g.fillRect(0, 0, SW, sceneH);
+  } else { /* studio + hand */
+    vGrad(g, 0, 0, SW, sceneH, [[0, shade(bg, 42)], [1, shade(bg, 2)]]);
+  }
+}
+function drawSurface(g, sceneH){
+  const bg = state.bgColor;
+  if(state.scene === "studio" || state.scene === "hand"){
+    vGrad(g, 0, sceneH * 0.74, SW, sceneH * 0.26, [[0, shade(bg, -3)], [1, shade(bg, -15)]]);
+    vGrad(g, 0, sceneH * 0.715, SW, sceneH * 0.05, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.05)"]]);
+  } else if(state.scene === "desk"){
+    vGrad(g, 0, sceneH * 0.60, SW, sceneH * 0.40, [[0, "#b0825a"], [1, "#7d5a3c"]]);
+    const rnd = mulberry32(1234);
+    g.strokeStyle = "rgba(60,35,15,0.10)";
+    for(let i = 0; i < 42; i++){
+      const y = sceneH * 0.60 + rnd() * sceneH * 0.38;
+      g.lineWidth = 1 + rnd() * 2;
+      g.beginPath(); g.moveTo(0, y);
+      g.bezierCurveTo(SW * 0.3, y + rnd() * 6 - 3, SW * 0.7, y + rnd() * 6 - 3, SW, y);
+      g.stroke();
+    }
+    g.fillStyle = "rgba(0,0,0,0.10)";
+    for(const f of [0.72, 0.85, 0.96]) g.fillRect(0, sceneH * f, SW, 3);
+    g.fillStyle = "#6e4f33"; g.fillRect(0, sceneH - 22, SW, 22);
+  } else if(state.scene === "outdoor"){
+    vGrad(g, 0, sceneH * 0.72, SW, sceneH * 0.28, [[0, "#7fae5c"], [1, "#557c3c"]]);
+    const rnd = mulberry32(777);
+    g.fillStyle = "rgba(0,0,0,0.05)";
+    for(let i = 0; i < 260; i++) g.fillRect(rnd() * SW, sceneH * 0.72 + rnd() * sceneH * 0.28, 3, 3);
+  } else if(state.scene === "flatlay"){
+    const tile = document.createElement("canvas");
+    tile.width = 14; tile.height = 14;
+    const tg = tile.getContext("2d");
+    tg.fillStyle = bg; tg.fillRect(0, 0, 14, 14);
+    tg.fillStyle = "rgba(0,0,0,0.03)"; tg.fillRect(0, 0, 14, 1); tg.fillRect(0, 0, 1, 14);
+    tg.fillStyle = "rgba(255,255,255,0.035)"; tg.fillRect(0, 4, 14, 1); tg.fillRect(4, 0, 1, 14);
+    g.fillStyle = g.createPattern(tile, "repeat");
+    g.fillRect(0, 0, SW, sceneH);
+    const rg = g.createRadialGradient(SW / 2, sceneH / 2, 60, SW / 2, sceneH / 2, sceneH * 0.8);
+    rg.addColorStop(0, "rgba(255,255,255,0.07)"); rg.addColorStop(1, "rgba(0,0,0,0.05)");
+    g.fillStyle = rg; g.fillRect(0, 0, SW, sceneH);
+  }
+  /* minimal: no separate surface */
+}
+function drawShadow(g, sceneH, oc){
+  const m = objMetrics(sceneH);
+  const soft = state.scene === "hand" ? 0.55 : 1;
+  if((state.angle === "flatlay" || state.scene === "flatlay") && oc){
+    const crop = cropCanvas(oc, m.box);
+    const sil = document.createElement("canvas");
+    sil.width = crop.width; sil.height = crop.height;
+    const sg = sil.getContext("2d");
+    sg.drawImage(crop, 0, 0);
+    sg.globalCompositeOperation = "source-in";
+    sg.fillStyle = "#000"; sg.fillRect(0, 0, sil.width, sil.height);
+    g.save();
+    g.translate(m.cx, m.cy); g.rotate(-0.05);
+    const offs = [[0, 0, 0.13], [13, 5, 0.05], [-13, 5, 0.05], [7, 13, 0.05], [-7, 13, 0.05], [0, 20, 0.04]];
+    for(const [ox, oy, a] of offs){
+      g.globalAlpha = a * soft;
+      g.drawImage(sil, -m.dw / 2 + ox + 10, -m.dh / 2 + oy + 14, m.dw, m.dh);
+    }
+    g.restore();
+    return;
+  }
+  g.save();
+  g.translate(m.cx + 14, m.bottom - 4); g.scale(1, 0.16);
+  let rg = g.createRadialGradient(0, 0, 4, 0, 0, m.dw * 0.46);
+  rg.addColorStop(0, `rgba(0,0,0,${0.34 * soft})`); rg.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = rg;
+  g.beginPath(); g.arc(0, 0, m.dw * 0.46, 0, 7); g.fill();
+  g.restore();
+  g.save();
+  g.translate(m.cx, m.bottom - 2); g.scale(1, 0.07);
+  rg = g.createRadialGradient(0, 0, 2, 0, 0, m.dw * 0.33);
+  rg.addColorStop(0, `rgba(0,0,0,${0.22 * soft})`); rg.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = rg;
+  g.beginPath(); g.arc(0, 0, m.dw * 0.33, 0, 7); g.fill();
+  g.restore();
+}
+function renderScene(g, W, H){
+  const sceneH = SW * H / W;
+  g.save();
+  g.scale(W / SW, W / SW);
+  const objRes = clamp(Math.round(W / SW), 1, 3);
+  const needObj = state.layers.some(x => x.visible && x.opacity > 0 && ["object", "design", "shading", "details"].includes(x.id));
+  const oc = needObj ? buildObjectCanvas(objRes) : null;
+  let objDrawn = false;
+  for(const L of state.layers){
+    const isObjFam = ["object", "design", "shading", "details"].includes(L.id);
+    if(isObjFam){
+      if(!objDrawn){
+        objDrawn = true;
+        if(oc) drawObjectOnto(g, sceneH, oc);
+      }
+      continue;
+    }
+    if(!L.visible || L.opacity <= 0) continue;
+    g.save();
+    g.globalAlpha = L.opacity;
+    if(L.id === "background") drawBackground(g, sceneH);
+    else if(L.id === "surface") drawSurface(g, sceneH);
+    else if(L.id === "shadow") drawShadow(g, sceneH, oc);
+    g.restore();
+  }
+  g.restore();
+}
+function renderExportCanvas(W, H){
+  const cv = document.createElement("canvas");
+  cv.width = W; cv.height = H;
+  renderScene(cv.getContext("2d"), W, H);
+  return cv;
+}
+
+/* ================= prompt parser ================= */
+const STOPWORDS = new Set(("a an the of on in at with and or to for me my your show please make made create made mockup mock up design designs scene background front view photo realistic image picture style look vibe hd high resolution quality product blank empty clean simple modern styled photography shot render template cover framed").split(" "));
+const OBJECT_PATTERNS = [
+  ["business card", "card"], ["tote bag", "tote"], ["t-shirt", "tshirt"], ["t shirt", "tshirt"], ["tee", "tshirt"],
+  ["hoodie", "hoodie"], ["macbook", "laptop"], ["laptop", "laptop"], ["ipad", "tablet"], ["tablet", "tablet"],
+  ["iphone", "phone"], ["smartphone", "phone"], ["phone", "phone"], ["mug", "mug"], ["cup", "mug"],
+  ["hardcover book", "book"], ["notebook", "book"], ["book", "book"], ["poster", "poster"],
+  ["tote", "tote"], ["card", "card"], ["cap", "cap"], ["hat", "cap"], ["shirt", "tshirt"]
+];
+function findColorOccurrences(work){
+  const occ = [];
+  let m;
+  const hexRe = /#[0-9a-f]{6}\b|#[0-9a-f]{3}\b/g;
+  while((m = hexRe.exec(work))){ occ.push({ hex: normHex(m[0]), i: m.index, len: m[0].length }); }
+  for(const name of COLOR_NAMES){
+    const re = new RegExp("\\b" + name.replace(/ /g, "\\s+") + "\\b", "g");
+    while((m = re.exec(work))){
+      if(occ.some(o => m.index >= o.i && m.index < o.i + o.len)) continue;
+      occ.push({ hex: NAMED_COLORS[name], name, i: m.index, len: m[0].length });
+    }
+  }
+  return occ.sort((a, b) => a.i - b.i);
+}
+function parsePrompt(text){
+  const out = { object: null, scene: null, angle: null, bgColor: null, objColor: null, designColor: null,
+    source: null, text: null, pattern: null, c1: null, c2: null, g1: null, g2: null, unknown: [], notes: [] };
+  let work = " " + String(text).toLowerCase().replace(/\s+/g, " ") + " ";
+  const consume = (i, len) => { work = work.slice(0, i) + " ".repeat(len) + work.slice(i + len); };
+  /* quoted logo text */
+  const qm = String(text).match(/"([^"]{1,60})"/);
+  if(qm){
+    out.text = qm[1]; out.source = "text";
+    const li = work.indexOf(qm[1].toLowerCase());
+    if(li >= 0) consume(li, qm[1].length);
+    work = work.replace(/\btext\b/g, "    ").replace(/\blogo\b/g, "    ");
+  }
+  /* design source + pattern (before colours: source decides colour roles) */
+  if(/\bupload/.test(work) || /\bmy (design|logo|photo|artwork)\b/.test(work)){ out.source = "upload"; work = work.replace(/\bupload\b/g, "        "); }
+  const patMatch = work.match(/\b(dots|polka dot|stripes|striped|checker|checkered|waves|wavy|stars|grid) pattern\b/) || work.match(/\bpattern\b[^.]*?\b(dots|stripes|checker|waves|stars|grid)\b/);
+  if(patMatch || /\bpattern\b/.test(work)){
+    out.source = "pattern";
+    let p = "dots";
+    if(patMatch){ const w = patMatch[1] || patMatch[2]; p = { "polka dot": "dots", "striped": "stripes", "checkered": "checker", "wavy": "waves" }[w] || w; }
+    out.pattern = p;
+    if(patMatch) consume(patMatch.index, patMatch[0].length);
+    work = work.replace(/\bpattern\b/g, "       ");
+  }
+  if(/\bgradient\b/.test(work)){ if(!out.source) out.source = "gradient"; work = work.replace(/\bgradient\b/g, "        "); }
+  if(/\b(text logo|logo text)\b/.test(work) && !out.source) out.source = "text";
+  /* colours with roles */
+  const occ = findColorOccurrences(work);
+  const seq = [];
+  for(const o of occ){
+    const ctx = work.slice(Math.max(0, o.i - 16), o.i + o.len + 16);
+    let role = null;
+    if(/background|\bbg\b/.test(ctx)) role = "bgColor";
+    else if(/cover|back|garment/.test(ctx) || OBJECT_PATTERNS.some(([w]) => ctx.includes(w))) role = "objColor";
+    else if(/logo|text|print/.test(ctx)) role = "designColor";
+    if(role && !out[role]) out[role] = o.hex;
+    else seq.push(o.hex);
+    consume(o.i, o.len);
+  }
+  for(const hex of seq){
+    if(out.source === "pattern"){ if(!out.c1) { out.c1 = hex; continue; } if(!out.c2) { out.c2 = hex; continue; } }
+    if(out.source === "gradient"){ if(!out.g1) { out.g1 = hex; continue; } if(!out.g2) { out.g2 = hex; continue; } }
+    if(out.text && !out.designColor) { out.designColor = hex; continue; }
+    if(!out.objColor) { out.objColor = hex; continue; }
+    if(!out.designColor) { out.designColor = hex; continue; }
+    if(!out.bgColor) { out.bgColor = hex; continue; }
+  }
+  /* object */
+  let best = null;
+  for(const [w, id] of OBJECT_PATTERNS){
+    const i = work.indexOf(w);
+    if(i >= 0 && (!best || i < best.i || (i === best.i && w.length > best.w.length))) best = { i, w, id };
+  }
+  if(best){
+    out.object = best.id;
+    const re = new RegExp("\\b" + best.w.replace(/[\s-]/g, "[\\s-]") + "\\b", "g");
+    work = work.replace(re, " ".repeat(best.w.length));
+  }
+  /* scene — first matching scene wins; every scene word is consumed */
+  const scenePats = [
+    [/\bflat[\s-]?lay\b/g, "flatlay"], [/\bhand holding\b|\bholding\b|\bin hand\b|\bhand\b/g, "hand"],
+    [/\bdesk\b|\btable\b/g, "desk"], [/\boutdoors?\b|\boutside\b|\bgarden\b/g, "outdoor"],
+    [/\bminimal(ist)?\b/g, "minimal"], [/\bstudio\b|\bbackdrop\b/g, "studio"]
+  ];
+  for(const [re, id] of scenePats){
+    if(re.test(work) && !out.scene){ out.scene = id; if(id === "flatlay") out.angle = "flatlay"; }
+    work = work.replace(re, m => " ".repeat(m.length));
+  }
+  /* angle */
+  if(!out.angle){
+    if(/\bangled\b|\bangle\b|3\/4|three quarter|side view|perspective/.test(work)) out.angle = "angled";
+    else if(/\bfront\b/.test(work)) out.angle = "front";
+  }
+  work = work.replace(/\bangled\b|\bangle\b|side view|perspective|three quarter/g, m => " ".repeat(m.length));
+  /* unknown words */
+  const seen = new Set();
+  for(const tok of work.split(/[^a-z0-9#]+/)){
+    if(!tok || tok.length < 3 || STOPWORDS.has(tok) || seen.has(tok)) continue;
+    if(/^\d+$/.test(tok)) continue;
+    seen.add(tok); out.unknown.push(tok);
+  }
+  return out;
+}
+function applyParsed(p, rawText){
+  if(p.object && p.object !== state.object){
+    state.design = defaultDesign(p.object);
+    state.objColor = OBJECTS[p.object].defObj;
+  }
+  if(p.object) state.object = p.object;
+  if(p.scene) state.scene = p.scene;
+  if(p.angle) state.angle = p.angle;
+  if(p.bgColor) state.bgColor = p.bgColor;
+  if(p.objColor) state.objColor = p.objColor;
+  if(p.source) state.design.source = p.source;
+  if(p.text != null){ state.design.text = p.text; if(state.design.source !== "upload") state.design.source = "text"; }
+  if(p.pattern) state.design.pattern = p.pattern;
+  if(p.c1) state.design.c1 = p.c1;
+  if(p.c2) state.design.c2 = p.c2;
+  if(p.g1) state.design.g1 = p.g1;
+  if(p.g2) state.design.g2 = p.g2;
+  if(p.designColor){
+    if(state.design.source === "pattern") state.design.c2 = p.designColor;
+    else state.design.textColor = p.designColor;
+  }
+  if(p.objColor && !p.designColor && state.design.source === "text")
+    state.design.textColor = lum(p.objColor) > 0.55 ? "#1e2a52" : "#ffffff";
+  if(state.scene === "hand" && !["phone", "tablet"].includes(state.object)){
+    state.scene = "studio";
+    p.notes.push("Hand scene works with phone/tablet — switched to Studio for the " + OBJECTS[state.object].name + ".");
+  }
+  if(state.scene === "flatlay") state.angle = "flatlay";
+  state.prompt = rawText;
+  if(state.object) $("fileName").value = state.object + "-mockup";
+}
+/* ================= refine ================= */
+function refineColorIn(t){
+  const occ = findColorOccurrences(" " + t + " ");
+  return occ.length ? occ[0].hex : null;
+}
+function applyRefine(text){
+  const t = " " + String(text).toLowerCase().replace(/\s+/g, " ") + " ";
+  const applied = [];
+  const colHex = refineColorIn(t);
+  const isBg = /\bbackground\b|\bbg\b/.test(t);
+  const objWord = /\bobject\b|\bgarment\b|\bit\b/.test(t) || OBJECT_PATTERNS.some(([w]) => t.includes(" " + w)) || new RegExp("\\b" + state.object + "\\b").test(t);
+  if(/\bdarker\b|\bdarken\b/.test(t) && !/\bdesign|logo|text\b/.test(t)){
+    state.bgColor = shade(state.bgColor, -14); applied.push("background darkened");
+  } else if(/\blighter\b|\bbrighter\b|\blighten\b/.test(t) && !/\bdesign|logo|text\b/.test(t)){
+    state.bgColor = shade(state.bgColor, 14); applied.push("background lightened");
+  }
+  if(colHex && isBg && !applied.length){ state.bgColor = colHex; applied.push("background colour set to " + colHex); }
+  else if(colHex && objWord){ state.objColor = colHex; applied.push("object colour set to " + colHex); }
+  else if(colHex && /\bdesign|logo|text\b/.test(t)){ state.design.textColor = colHex; applied.push("design colour set to " + colHex); }
+  if(/\b(design|logo|text)\b[^.]*\bbigger\b|\bbigger\b[^.]*\b(design|logo|text)\b/.test(t)){ state.design.scale = clamp(state.design.scale * 1.2, 0.2, 2.5); applied.push("design enlarged"); }
+  else if(/\b(design|logo|text)\b[^.]*\bsmaller\b|\bsmaller\b[^.]*\b(design|logo|text)\b/.test(t)){ state.design.scale = clamp(state.design.scale / 1.2, 0.2, 2.5); applied.push("design reduced"); }
+  else if(/\bbigger\b|\blarger\b/.test(t)){ state.objScale = clamp(state.objScale * 1.15, 0.3, 2.2); applied.push("object enlarged"); }
+  else if(/\bsmaller\b/.test(t)){ state.objScale = clamp(state.objScale / 1.15, 0.3, 2.2); applied.push("object reduced"); }
+  const mv = t.match(/\bmove\b[^.]*?\b(left|right|up|down)\b/) || t.match(/\b(left|right|up|down)\b\s*$/);
+  if(/\bmove\b/.test(t) && mv){
+    const d = mv[1];
+    if(d === "left") state.objX -= 60; if(d === "right") state.objX += 60;
+    if(d === "up") state.objY -= 60; if(d === "down") state.objY += 60;
+    applied.push("object moved " + d);
+  }
+  const rot = t.match(/\brotate\b[^.]*?(\d{1,3})?/);
+  if(/\brotate\b/.test(t) && /\bdesign|logo|text\b/.test(t)){
+    state.design.rot = rot && rot[1] ? (+rot[1]) % 360 : (state.design.rot + 15) % 360;
+    applied.push("design rotated to " + state.design.rot + "°");
+  }
+  if(/\bremove\b[^.]*\bshadow\b|\bno shadow\b/.test(t)){ layerById("shadow").visible = false; applied.push("shadow removed"); }
+  if(/\badd\b[^.]*\bshadow\b|\bshadow back\b/.test(t)){ layerById("shadow").visible = true; applied.push("shadow restored"); }
+  const sc = t.match(/\b(desk|studio|outdoor|minimal)\b/);
+  if(/\bscene\b|\bon a\b|\bon the\b/.test(t) && sc){ state.scene = sc[1]; applied.push("scene set to " + sc[1]); }
+  if(/\bflat[\s-]?lay\b/.test(t)){ state.scene = "flatlay"; state.angle = "flatlay"; applied.push("flat lay scene"); }
+  const sw = t.match(/\bmake it a[n]?\s+([a-z\- ]+?)(?:\s+mockup)?\s*$/) || t.match(/\bchange (?:it )?to a[n]?\s+([a-z\- ]+?)\s*$/);
+  if(sw){
+    const hit = OBJECT_PATTERNS.find(([w]) => sw[1].trim().startsWith(w) || sw[1].trim() === w);
+    if(hit && hit[1] !== state.object){ state.object = hit[1]; applied.push("object changed to " + OBJECTS[hit[1]].name); }
+  }
+  return applied;
+}
+/* ================= metadata ================= */
+const OBJ_KW = {
+  phone: ["phone mockup", "smartphone mockup", "mobile phone template", "app presentation", "phone screen mockup", "device mockup", "ui presentation", "phone wallpaper design"],
+  tablet: ["tablet mockup", "ipad mockup", "tablet screen template", "device mockup", "app presentation", "digital tablet display", "ebook reader mockup", "touchscreen mockup"],
+  laptop: ["laptop mockup", "macbook mockup", "laptop screen template", "notebook computer mockup", "website presentation", "device mockup", "web design showcase", "laptop display"],
+  tshirt: ["t-shirt mockup", "tshirt mockup", "apparel mockup", "clothing mockup", "tee shirt template", "fashion mockup", "garment presentation", "shirt design display"],
+  hoodie: ["hoodie mockup", "sweatshirt mockup", "apparel mockup", "clothing mockup", "hooded sweatshirt template", "streetwear mockup", "fashion presentation", "garment mockup"],
+  mug: ["mug mockup", "coffee mug mockup", "cup mockup", "ceramic mug template", "drinkware mockup", "kitchen product presentation", "coffee cup design", "mug print template"],
+  book: ["book mockup", "hardcover book mockup", "book cover template", "novel mockup", "publishing presentation", "book cover design", "author book display", "print book mockup"],
+  poster: ["poster mockup", "framed poster mockup", "wall art mockup", "picture frame mockup", "art print presentation", "poster template", "interior wall decor", "framed print mockup"],
+  card: ["business card mockup", "branding mockup", "stationery mockup", "corporate identity", "business card template", "brand presentation", "office branding", "card design display"],
+  tote: ["tote bag mockup", "canvas bag mockup", "shopping bag mockup", "eco bag template", "reusable bag mockup", "bag design presentation", "cotton tote mockup", "market bag mockup"],
+  cap: ["cap mockup", "baseball cap mockup", "hat mockup", "snapback template", "headwear mockup", "embroidered cap design", "sports cap presentation", "cap design display"]
+};
+const SCENE_KW = {
+  studio: ["studio background", "clean studio scene", "professional product photo style"],
+  minimal: ["minimal background", "minimalist scene", "clean simple presentation"],
+  desk: ["desk scene", "workspace setting", "office desk presentation"],
+  outdoor: ["outdoor scene", "natural light setting", "outside presentation"],
+  flatlay: ["flat lay", "top view presentation", "flatlay scene"],
+  hand: ["hand holding", "in hand presentation", "lifestyle scene"]
+};
+const GENERIC_KW = ["mockup", "mockup template", "product mockup", "presentation template", "branding mockup", "design presentation", "customizable mockup", "blank template", "showcase your design", "print on demand", "merchandising", "advertising template", "marketing material", "digital download", "product display", "blank mockup", "high resolution", "commercial presentation", "design showcase", "template design", "present your artwork", "portfolio presentation", "shop product image", "etsy listing image", "social media presentation", "mockup design", "blank product", "customizable template", "design your own", "instant download", "creative presentation", "brand identity", "small business branding", "seller presentation", "listing photo template", "promotional material", "packaging presentation", "label presentation", "print template", "digital mockup", "online mockup generator", "product listing image"];
+function buildMeta(){
+  const def = OBJECTS[state.object];
+  const d = state.design;
+  const designDesc = d.source === "upload" ? "your uploaded design" :
+    d.source === "pattern" ? `a ${d.pattern} pattern design` :
+    d.source === "gradient" ? "a gradient design" : `a custom text logo design`;
+  const sceneName = { studio: "studio", minimal: "minimal", desk: "desk", outdoor: "outdoor", flatlay: "flat lay", hand: "hand-held" }[state.scene];
+  const title = `${def.name} mockup with ${designDesc} — ${sceneName} scene, ${colorNameOf(state.objColor)} ${def.name.toLowerCase()}`;
+  const description = `A clean ${def.name.toLowerCase()} mockup scene on a ${sceneName} background presenting ${designDesc} on a ${colorNameOf(state.objColor)} ${def.name.toLowerCase()}. The design is warped onto the surface and shaded with the object's own light and folds, ready to present artwork, logos and products.`;
+  const pool = [
+    ...(OBJ_KW[state.object] || []),
+    ...(SCENE_KW[state.scene] || []),
+    colorNameOf(state.objColor) + " " + def.name.toLowerCase(),
+    colorNameOf(state.bgColor) + " background",
+    d.source === "text" ? "logo presentation" : d.source === "pattern" ? "pattern design" : "custom design",
+    ...GENERIC_KW
+  ];
+  const seen = new Set(), kw = [];
+  for(const k of pool){ const key = k.toLowerCase(); if(!seen.has(key)){ seen.add(key); kw.push(k); } }
+  return { title, description, keywords: kw.slice(0, 45) };
+}
+function metaCSV(){
+  const m = buildMeta();
+  const q = s => "\"" + String(s).replace(/"/g, "\"\"") + "\"";
+  return "filename,title,description,keywords\n" + [q(($("fileName").value || "mockup").replace(/\.png$|\.jpg$/i, "")), q(m.title), q(m.description), q(m.keywords.join(", "))].join(",") + "\n";
+}
+
+/* ================= UI ================= */
+const stageCtx = $("stageCanvas").getContext("2d");
+let curFmt = "png";
+function setStatus(id, msg, ok){
+  const el = $(id);
+  el.textContent = msg || "";
+  el.className = "prompt-status" + (msg ? (ok ? " ok" : " err") : "");
+}
+function sceneLabel(s){ return { studio: "Studio", minimal: "Minimal", desk: "Desk", outdoor: "Outdoor", flatlay: "Flat lay", hand: "Hand holding" }[s] || s; }
+function renderStage(){
+  renderScene(stageCtx, SW, SH);
+  $("stageTitle").textContent = OBJECTS[state.object].name + " mockup · " + sceneLabel(state.scene) + (state.angle !== "front" ? " · " + state.angle : "");
+}
+let fontReadyPromise = Promise.resolve();
+function ensureFont(){
+  const d = state.design;
+  if(d.source === "text" || (d.source === "gradient" && d.text && d.text.trim())){
+    fontReadyPromise = loadCanvasFont(d.font, d.fontWeight)
+      .then(() => renderStage())
+      .catch(e => setStatus("promptStatus", e.message, false));
+  }
+  return fontReadyPromise;
+}
+function syncInspector(){
+  $("selScene").value = state.scene;
+  $("selAngle").value = state.angle;
+  $("bgPick").value = state.bgColor; $("bgHex").value = state.bgColor;
+  $("objPick").value = state.objColor; $("objHex").value = state.objColor;
+  document.querySelectorAll("#objGrid button").forEach(b => b.classList.toggle("active", b.dataset.obj === state.object));
+}
+function renderLayers(){
+  const ul = $("layerList");
+  ul.innerHTML = "";
+  state.layers.forEach((L, idx) => {
+    const def = LAYER_DEFS.find(d => d.id === L.id);
+    const li = document.createElement("li");
+    if(!L.visible) li.className = "off";
+    if(state.selLayer === L.id) li.classList.add("sel");
+    li.innerHTML = `<span class="el-name">${def.name}</span>
+      <button type="button" data-act="up" title="Move up">↑</button>
+      <button type="button" data-act="down" title="Move down">↓</button>
+      <button type="button" data-act="eye" title="Show/hide">${L.visible ? "👁" : "—"}</button>`;
+    li.querySelector(".el-name").addEventListener("click", () => { state.selLayer = L.id; renderLayers(); renderDetails(); });
+    li.querySelectorAll("button").forEach(b => b.addEventListener("click", ev => {
+      ev.stopPropagation();
+      const act = b.dataset.act;
+      if(act === "eye"){ L.visible = !L.visible; update(true); }
+      if(act === "up" && idx > 0){ state.layers.splice(idx, 1); state.layers.splice(idx - 1, 0, L); update(true); }
+      if(act === "down" && idx < state.layers.length - 1){ state.layers.splice(idx, 1); state.layers.splice(idx + 1, 0, L); update(true); }
+    }));
+    ul.appendChild(li);
+  });
+}
+function colorRowHTML(label, key, val){
+  return `<label class="fld">${label}</label><div class="color-row"><input type="color" data-color="${key}" value="${val}"><input type="text" data-colorhex="${key}" value="${val}" spellcheck="false"></div>`;
+}
+function sliderHTML(label, key, val, min, max, step, fmt){
+  return `<div class="ctl"><label>${label} <span data-sval="${key}">${fmt ? fmt(val) : val}</span></label><input type="range" data-slider="${key}" min="${min}" max="${max}" step="${step}" value="${val}"></div>`;
+}
+function renderDetails(){
+  const L = layerById(state.selLayer);
+  const def = LAYER_DEFS.find(d => d.id === L.id);
+  $("detName").textContent = def.name;
+  const d = state.design;
+  let h = "";
+  h += sliderHTML("Layer opacity", "layerOpacity", Math.round(L.opacity * 100), 5, 100, 1, v => v + "%");
+  h += `<div class="row" style="margin-bottom:12px"><button type="button" class="btn small" data-act="toggleVis" style="flex:1">${L.visible ? "Hide layer" : "Show layer"}</button></div>`;
+  if(L.id === "background"){
+    h += `<label class="fld">Scene</label><select class="sel" data-set="scene">${["studio", "minimal", "desk", "outdoor", "flatlay", "hand"].map(s => `<option value="${s}"${state.scene === s ? " selected" : ""}>${sceneLabel(s)}</option>`).join("")}</select>`;
+    h += colorRowHTML("Background colour (any colour)", "bgColor", state.bgColor);
+  }
+  if(L.id === "surface" || L.id === "shadow" || L.id === "shading" || L.id === "details"){
+    h += `<p class="hint">${{ surface: "The ground/surface plane of the scene. Change the scene itself in the Background layer or the inspector.", shadow: "The contact shadow under the object. Hide it for a floating look.", shading: "The object's own light: folds, glare and surface shading. This layer is what makes your design sit into the surface — hiding it flattens the design visibly.", details: "Object details drawn over the design: seams, collars, notches, stitches and rims." }[L.id]}</p>`;
+  }
+  if(L.id === "object"){
+    h += colorRowHTML("Object colour (any colour)", "objColor", state.objColor);
+    h += sliderHTML("Position X", "objX", state.objX, 150, 1350, 5);
+    h += sliderHTML("Position Y", "objY", state.objY, 150, 900, 5);
+    h += sliderHTML("Object scale", "objScale", R2(state.objScale), 0.3, 2.2, 0.01, v => Math.round(v * 100) + "%");
+    h += `<label class="fld">Angle</label><select class="sel" data-set="angle">${["front", "angled", "flatlay"].map(s => `<option value="${s}"${state.angle === s ? " selected" : ""}>${s}</option>`).join("")}</select>`;
+  }
+  if(L.id === "design"){
+    h += `<div class="src-tabs" id="srcTabs">${["text", "pattern", "gradient", "upload"].map(s => `<button type="button" data-src="${s}"${d.source === s ? " class=\"active\"" : ""}>${s[0].toUpperCase() + s.slice(1)}</button>`).join("")}</div>`;
+    if(d.source === "text" || d.source === "gradient"){
+      h += `<label class="fld">${d.source === "gradient" ? "Text on gradient (optional)" : "Logo text"}</label><input class="txt" data-set="dtext" value="${esc(d.text)}">`;
+      h += `<label class="fld">Sub text (optional)</label><input class="txt" data-set="dsub" value="${esc(d.sub)}">`;
+      h += `<label class="fld">Font — search all 1,961 families</label><input class="txt" id="dFontSearch" type="text" placeholder="Type a family name…" value="${esc(d.font)}"><div class="font-results" id="fontResults"></div>`;
+      h += `<div class="row" style="margin-top:8px"><button type="button" class="btn small" data-act="fontUpload" style="flex:1">Upload .ttf/.otf</button></div>`;
+      h += `<label class="fld">Font weight</label><select class="sel" data-set="dweight">${[300, 400, 500, 600, 700, 800, 900].map(w => `<option value="${w}"${d.fontWeight === w ? " selected" : ""}>${w}</option>`).join("")}</select>`;
+      h += colorRowHTML("Text colour (any colour)", "dtextColor", d.textColor);
+    }
+    if(d.source === "pattern"){
+      h += `<label class="fld">Pattern</label><select class="sel" data-set="dpattern">${["dots", "stripes", "checker", "waves", "stars", "grid"].map(s => `<option value="${s}"${d.pattern === s ? " selected" : ""}>${s}</option>`).join("")}</select>`;
+      h += colorRowHTML("Pattern background", "dc1", d.c1);
+      h += colorRowHTML("Pattern colour", "dc2", d.c2);
+    }
+    if(d.source === "gradient"){
+      h += colorRowHTML("Gradient start", "dg1", d.g1);
+      h += colorRowHTML("Gradient end", "dg2", d.g2);
+    }
+    if(d.source === "upload"){
+      h += `<div class="row"><button type="button" class="btn primary" data-act="imgUpload" style="flex:1">${designImg ? "Replace design image" : "Upload design image"}</button></div>`;
+      h += `<p class="hint">${designImg ? "Your image is warped onto the object and shaded with its light." : "No image yet — the design area shows a placeholder. Your image is warped onto the object and shaded with its light."}</p>`;
+    }
+    h += sliderHTML("Design scale", "dscale", R2(d.scale), 0.2, 2.5, 0.01, v => Math.round(v * 100) + "%");
+    h += sliderHTML("Design offset X", "doffX", R2(d.offX), -1, 1, 0.01);
+    h += sliderHTML("Design offset Y", "doffY", R2(d.offY), -1, 1, 0.01);
+    h += sliderHTML("Design rotation", "drot", d.rot, -180, 180, 1, v => v + "°");
+  }
+  $("detBody").innerHTML = h;
+}
+function renderMeta(){
+  const m = buildMeta();
+  $("metaOut").innerHTML = `<b>${esc(m.title)}</b><div>${esc(m.description)}</div><div class="kw" style="margin-top:5px">${m.keywords.length} keywords: ${esc(m.keywords.join(", "))}</div>`;
+}
+function update(push){
+  if(push) pushHist();
+  syncInspector(); renderLayers(); renderDetails(); renderMeta(); ensureFont(); renderStage();
+}
+/* details events (delegated) */
+$("detBody").addEventListener("input", e => {
+  const el = e.target;
+  if(el.dataset.slider){
+    const k = el.dataset.slider, v = parseFloat(el.value);
+    const lbl = document.querySelector(`[data-sval="${k}"]`);
+    if(k === "layerOpacity"){ layerById(state.selLayer).opacity = v / 100; if(lbl) lbl.textContent = v + "%"; }
+    else if(k === "objX") state.objX = v;
+    else if(k === "objY") state.objY = v;
+    else if(k === "objScale"){ state.objScale = v; if(lbl) lbl.textContent = Math.round(v * 100) + "%"; }
+    else if(k === "dscale"){ state.design.scale = v; if(lbl) lbl.textContent = Math.round(v * 100) + "%"; }
+    else if(k === "doffX") state.design.offX = v;
+    else if(k === "doffY") state.design.offY = v;
+    else if(k === "drot"){ state.design.rot = v; if(lbl) lbl.textContent = v + "°"; }
+    if(lbl && (k === "objX" || k === "objY" || k === "doffX" || k === "doffY")) lbl.textContent = v;
+    renderStage();
+    return;
+  }
+  if(el.dataset.color){
+    const k = el.dataset.color, v = el.value;
+    setColorKey(k, v);
+    const hexInput = document.querySelector(`[data-colorhex="${k}"]`);
+    if(hexInput) hexInput.value = v;
+    renderStage();
+    return;
+  }
+  if(el.dataset.colorhex){
+    const k = el.dataset.colorhex, v = el.value.trim();
+    if(isHex(v)){ setColorKey(k, normHex(v)); const pick = document.querySelector(`[data-color="${k}"]`); if(pick) pick.value = normHex(v); renderStage(); }
+    return;
+  }
+  if(el.id === "dFontSearch"){
+    const q = el.value.trim().toLowerCase();
+    const box = $("fontResults");
+    if(!q){ box.style.display = "none"; return; }
+    const hits = GFONT_LIST.filter(f => f.name.toLowerCase().includes(q)).slice(0, 40);
+    box.innerHTML = hits.map(f => `<button type="button" data-font="${esc(f.name)}">${esc(f.name)}</button>`).join("") || `<button type="button" disabled>No family matches — try another name, or upload the font file.</button>`;
+    box.style.display = "block";
+    return;
+  }
+});
+$("detBody").addEventListener("change", e => {
+  const el = e.target;
+  if(!el.dataset.set) return;
+  const k = el.dataset.set, v = el.value;
+  if(k === "scene"){ state.scene = v; if(v === "flatlay") state.angle = "flatlay"; if(v === "hand" && !["phone", "tablet"].includes(state.object)) state.scene = "studio"; }
+  if(k === "angle") state.angle = v;
+  if(k === "dtext") state.design.text = v;
+  if(k === "dsub") state.design.sub = v;
+  if(k === "dweight") state.design.fontWeight = +v;
+  if(k === "dpattern") state.design.pattern = v;
+  update(true);
+});
+$("detBody").addEventListener("click", async e => {
+  const srcBtn = e.target.closest("[data-src]");
+  if(srcBtn){ state.design.source = srcBtn.dataset.src; update(true); return; }
+  const fontBtn = e.target.closest("[data-font]");
+  if(fontBtn){
+    state.design.font = fontBtn.dataset.font;
+    $("fontResults").style.display = "none";
+    try{ await loadCanvasFont(state.design.font, state.design.fontWeight); }catch(err){ setStatus("promptStatus", err.message, false); }
+    update(true);
+    return;
+  }
+  const actBtn = e.target.closest("[data-act]");
+  if(!actBtn) return;
+  const act = actBtn.dataset.act;
+  if(act === "toggleVis"){ const L = layerById(state.selLayer); L.visible = !L.visible; update(true); }
+  if(act === "imgUpload") $("imgUpload").click();
+  if(act === "fontUpload") $("fontUpload").click();
+});
+function setColorKey(k, v){
+  if(k === "bgColor") state.bgColor = v;
+  else if(k === "objColor") state.objColor = v;
+  else if(k === "dtextColor") state.design.textColor = v;
+  else if(k === "dc1") state.design.c1 = v;
+  else if(k === "dc2") state.design.c2 = v;
+  else if(k === "dg1") state.design.g1 = v;
+  else if(k === "dg2") state.design.g2 = v;
+}
+/* inspector events */
+$("objGrid").innerHTML = Object.keys(OBJECTS).map(id => `<button type="button" data-obj="${id}">${OBJECTS[id].name}</button>`).join("");
+$("objGrid").addEventListener("click", e => {
+  const b = e.target.closest("[data-obj]");
+  if(!b) return;
+  if(b.dataset.obj !== state.object){ state.object = b.dataset.obj; state.design = defaultDesign(state.object); }
+  if(state.scene === "hand" && !["phone", "tablet"].includes(state.object)) state.scene = "studio";
+  update(true);
+});
+$("selScene").addEventListener("change", e => { state.scene = e.target.value; if(state.scene === "flatlay") state.angle = "flatlay"; if(state.scene === "hand" && !["phone", "tablet"].includes(state.object)) state.scene = "studio"; update(true); });
+$("selAngle").addEventListener("change", e => { state.angle = e.target.value; update(true); });
+for(const [pick, hex, key] of [["bgPick", "bgHex", "bgColor"], ["objPick", "objHex", "objColor"]]){
+  $(pick).addEventListener("input", e => { state[key] = e.target.value; $(hex).value = e.target.value; renderStage(); });
+  $(pick).addEventListener("change", () => pushHist());
+  $(hex).addEventListener("change", e => { if(isHex(e.target.value.trim())){ state[key] = normHex(e.target.value.trim()); update(true); } });
+}
+/* prompt + refine */
+function showChips(p){
+  const chips = [];
+  if(p.object) chips.push(`object: ${OBJECTS[p.object].name}`);
+  if(p.scene) chips.push(`scene: ${sceneLabel(p.scene)}`);
+  if(p.angle) chips.push(`angle: ${p.angle}`);
+  if(p.objColor) chips.push(`object colour: ${p.objColor}`);
+  if(p.bgColor) chips.push(`background: ${p.bgColor}`);
+  if(p.designColor) chips.push(`design colour: ${p.designColor}`);
+  if(p.c1) chips.push(`pattern base: ${p.c1}`);
+  if(p.c2) chips.push(`pattern colour: ${p.c2}`);
+  if(p.g1) chips.push(`gradient: ${p.g1}`);
+  if(p.g2) chips.push(`gradient: ${p.g2}`);
+  if(p.source) chips.push(`design: ${p.source}`);
+  if(p.text) chips.push(`text: "${p.text}"`);
+  if(p.pattern) chips.push(`pattern: ${p.pattern}`);
+  for(const n of (p.notes || [])) chips.push(`<span class="chip neutral">${esc(n)}</span>`);
+  for(const u of p.unknown) chips.push(`<span class="chip warn">Not understood: ${esc(u)}</span>`);
+  $("promptChips").innerHTML = chips.map(c => c.startsWith("<") ? c : `<span class="chip">${esc(c)}</span>`).join("");
+}
+$("applyPrompt").addEventListener("click", async () => {
+  const raw = $("promptText").value;
+  const p = parsePrompt(raw);
+  applyParsed(p, raw);
+  showChips(p);
+  const understood = chipsCount(p);
+  setStatus("promptStatus", understood ? `Built the ${OBJECTS[state.object].name} mockup from your prompt.${p.unknown.length ? " Some words were not understood (see red chips) — the rest was applied exactly." : ""}` : "Nothing in that prompt matched — try naming an object, e.g. \u201Cwhite mug mockup, studio\u201D.", understood > 0);
+  update(true);
+  await ensureFont();
+});
+function chipsCount(p){ return [p.object, p.scene, p.angle, p.objColor, p.bgColor, p.designColor, p.source, p.text, p.pattern, p.c1, p.c2, p.g1, p.g2].filter(x => x != null).length; }
+document.querySelectorAll(".examples button").forEach(b => b.addEventListener("click", () => { $("promptText").value = b.dataset.ex; $("applyPrompt").click(); }));
+$("applyRefine").addEventListener("click", () => {
+  const raw = $("refineText").value;
+  if(!raw.trim()) return;
+  const before = snapshot();
+  const applied = applyRefine(raw);
+  if(!applied.length){
+    setStatus("refineStatus", "That refine did not match anything I can change — try \u201Cbackground darker\u201D, \u201Cmake the mug red\u201D, \u201Cdesign bigger\u201D or \u201Cmove left\u201D. Nothing was changed.", false);
+    return;
+  }
+  if(snapshot() === before){ setStatus("refineStatus", "Already in that state — nothing changed.", false); return; }
+  setStatus("refineStatus", "Refined: " + applied.join(" · ") + ". Everything else stayed untouched.", true);
+  update(true);
+});
+$("refineText").addEventListener("keydown", e => { if(e.key === "Enter") $("applyRefine").click(); });
+/* uploads */
+$("imgUpload").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  if(!f) return;
+  const rd = new FileReader();
+  rd.onload = async () => {
+    state.design.imgSrc = rd.result;
+    state.design.source = "upload";
+    await setDesignImage(rd.result);
+    setStatus("exportStatus", "Design image loaded and warped onto the " + OBJECTS[state.object].name + ".", true);
+    update(true);
+  };
+  rd.readAsDataURL(f);
+  e.target.value = "";
+});
+$("fontUpload").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  if(!f) return;
+  try{
+    const name = await loadUploadedFont(f);
+    state.design.font = name; state.design.fontWeight = 400;
+    update(true);
+  }catch(err){ setStatus("promptStatus", "That font file could not be loaded.", false); }
+  e.target.value = "";
+});
+/* history */
+$("btnUndo").addEventListener("click", async () => { if(histIdx > 0){ histIdx--; await restore(hist[histIdx]); syncHistButtons(); syncInspector(); renderLayers(); renderDetails(); renderMeta(); } });
+$("btnRedo").addEventListener("click", async () => { if(histIdx < hist.length - 1){ histIdx++; await restore(hist[histIdx]); syncHistButtons(); syncInspector(); renderLayers(); renderDetails(); renderMeta(); } });
+/* stage drag */
+(() => {
+  const cv = $("stageCanvas");
+  let drag = null;
+  const toScene = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * SW / r.width, (e.clientY - r.top) * SH / r.height]; };
+  cv.addEventListener("pointerdown", e => {
+    const [x, y] = toScene(e);
+    const m = objMetrics(SH);
+    if(x >= m.dx && x <= m.dx + m.dw && y >= m.dy && y <= m.dy + m.dh){ drag = { dx: x - state.objX, dy: y - state.objY }; cv.setPointerCapture(e.pointerId); }
+  });
+  cv.addEventListener("pointermove", e => {
+    if(!drag) return;
+    const [x, y] = toScene(e);
+    state.objX = clamp(Math.round(x - drag.dx), 100, 1400);
+    state.objY = clamp(Math.round(y - drag.dy), 80, 920);
+    renderStage();
+  });
+  cv.addEventListener("pointerup", () => { if(drag){ drag = null; pushHist(); syncInspector(); } });
+})();
+/* export */
+function exportSize(){
+  const v = $("selSize").value;
+  let W, H;
+  if(v === "custom"){ W = +$("expW").value || 6000; H = +$("expH").value || 4000; }
+  else { [W, H] = v.split("x").map(Number); }
+  W = clamp(Math.round(W), 200, 8000); H = clamp(Math.round(H), 200, 8000);
+  const mx = Math.max(W, H);
+  if(mx > 6000){ W = Math.round(W * 6000 / mx); H = Math.round(H * 6000 / mx); }
+  return [W, H];
+}
+function syncExportUI(){
+  const [W, H] = exportSize();
+  $("btnExport").textContent = `Export ${curFmt.toUpperCase()}${curFmt === "csv" ? "" : ` · ${W} × ${H}`}`;
+  $("sizeChip").textContent = `Export ${W} × ${H} px`;
+  $("customSizeRow").style.display = $("selSize").value === "custom" ? "flex" : "none";
+}
+$("fmtTabs").addEventListener("click", e => {
+  const b = e.target.closest("[data-fmt]");
+  if(!b) return;
+  curFmt = b.dataset.fmt;
+  document.querySelectorAll("#fmtTabs button").forEach(x => x.classList.toggle("active", x === b));
+  syncExportUI();
+});
+$("selSize").addEventListener("change", syncExportUI);
+$("expW").addEventListener("change", syncExportUI);
+$("expH").addEventListener("change", syncExportUI);
+function downloadBlob(blob, name){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+}
+let lastExport = null;
+function doExport(){
+  const base = ($("fileName").value || "mockup").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "mockup";
+  if(curFmt === "csv"){
+    downloadBlob(new Blob([metaCSV()], { type: "text/csv" }), base + "-metadata.csv");
+    lastExport = { fmt: "csv", name: base + "-metadata.csv" };
+    setStatus("exportStatus", "Metadata CSV exported — title, description and exactly 45 keywords.", true);
+    return;
+  }
+  const [W, H] = exportSize();
+  const cv = renderExportCanvas(W, H);
+  lastExport = { fmt: curFmt, W, H, name: base + "." + curFmt };
+  cv.toBlob(b => {
+    downloadBlob(b, base + "." + curFmt);
+    setStatus("exportStatus", `Exported ${W} × ${H} ${curFmt.toUpperCase()} — rendered fresh at full size.`, true);
+  }, curFmt === "png" ? "image/png" : "image/jpeg", 0.92);
+}
+$("btnExport").addEventListener("click", doExport);
+$("topExport").addEventListener("click", doExport);
+/* ================= boot + test API ================= */
+(async function boot(){
+  const p = parsePrompt($("promptText").value);
+  applyParsed(p, $("promptText").value);
+  showChips(p);
+  update(false);
+  pushHist();
+  await ensureFont();
+  renderStage();
+})();
+window.__mockup = {
+  state, parsePrompt, applyParsed, applyRefine, buildMeta, renderExportCanvas, buildDesignCanvas,
+  get lastExport(){ return lastExport; },
+  digest(){ return JSON.stringify(state); },
+  async setPrompt(t){
+    const p = parsePrompt(t);
+    applyParsed(p, t);
+    update(false);
+    await ensureFont();
+    return p;
+  },
+  refine(t){ const a = applyRefine(t); update(false); return a; },
+  async setDesignImage(src){
+    state.design.imgSrc = src;
+    state.design.source = "upload";
+    await setDesignImage(src);
+    update(false);
+  },
+  designPointToScene(u, v){
+    const def = OBJECTS[state.object];
+    const p = def.map(u, v);
+    const m = objMetrics(SH);
+    return [m.dx + (p[0] - m.box[0]) * m.ks, m.dy + (p[1] - m.box[1]) * m.ks];
+  },
+  sampleStage(x, y){
+    const d = stageCtx.getImageData(Math.round(x), Math.round(y), 1, 1).data;
+    return [d[0], d[1], d[2], d[3]];
+  },
+  ready(){ return fontReadyPromise; },
+  rerender(){ update(false); },
+  stageHash(){
+    const cv = $("stageCanvas");
+    return cv.toDataURL("image/png");
+  }
+};
+</script>
+</body>
+</html>
