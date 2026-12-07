@@ -131,6 +131,8 @@
         <button type="button" data-ex="tote bag flat lay, dots pattern in teal and cream">Tote flat lay</button>
         <button type="button" data-ex="framed poster mockup, studio, text &quot;LESS BUT BETTER&quot; in charcoal">Poster</button>
         <button type="button" data-ex="business card mockup on a desk, navy back, upload logo">Business cards</button>
+        <button type="button" data-ex="mug mockup on a wooden desk, window light from the left, plant on the right, text logo &quot;BEAN CO&quot;">Mug · desk + window + plant</button>
+        <button type="button" data-ex="tote bag mockup hanging, plain wall, no desk, dots pattern in teal and cream">Tote hanging</button>
       </div>
     </section>
 
@@ -322,6 +324,7 @@ const SW = 1500, SH = 1000, LS = 1000;
 const LAYER_DEFS = [
   { id:"background", name:"Background" },
   { id:"surface", name:"Surface" },
+  { id:"props", name:"Scene props" },
   { id:"shadow", name:"Shadow" },
   { id:"object", name:"Object" },
   { id:"design", name:"Design" },
@@ -348,6 +351,12 @@ const state = {
   bgColor: "#e9e7e2", objColor: "#f2f2f0",
   plainBg: false,   /* "plain background": flat backdrop, no gradient/vignette */
   shadowSoft: 0,    /* 0 = crisp contact shadow .. 1 = fully diffused */
+  /* prompt-composed scene elements (REBUILD-SPEC §1): the prompt, not a
+     preset, decides wall/floor/desk/plant/window/light/hanging */
+  els: { surface: "auto", plant: null, window: null, lightDir: null, hanging: false },
+  /* subject-on-demand (§7): an object outside the built 11 is drawn as a
+     flat mockup base; customArt = {prims:[{d,fill}]} in 1000-space */
+  customName: "", customArt: null, customFailed: false, customFailMsg: "",
   objX: 750, objY: 520, objScale: 1,
   design: defaultDesign("tshirt"),
   layers: defaultLayers(),
@@ -1050,6 +1059,51 @@ cap: {
   }
 }
 });
+/* ---------- CUSTOM OBJECT (drawn on demand, §7) ----------
+   Registered once; its geometry (box/quad) and art come from
+   state.customArt, filled by startCustomDraw(). When no art exists it
+   draws an honest placeholder naming the object — never a substitute. */
+OBJECTS.custom = {
+  name: "Custom object", box: [250, 150, 500, 700], defObj: "#e8e8e8",
+  quad: [[325, 260], [675, 260], [675, 760], [325, 760]],
+  path(g){ const b = this.box; rr(g, b[0], b[1], b[2], b[3], 18); },
+  clip(g){
+    const s = customSilhouette();
+    if(s){ g.clip(new Path2D(s.d)); } else { this.path(g); g.clip(); }
+  },
+  base(g){
+    const art = state.customArt;
+    if(art && art.prims && art.prims.length){
+      for(const pr of art.prims){ g.fillStyle = pr.fill; g.fill(new Path2D(pr.d)); }
+      return;
+    }
+    const b = this.box, nm = state.customName || "object";
+    g.save();
+    g.strokeStyle = "rgba(90,100,115,0.75)"; g.lineWidth = 4; g.setLineDash([16, 12]);
+    rr(g, b[0], b[1], b[2], b[3], 18); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = "#5a6473"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = "700 44px Poppins, sans-serif";
+    const lines = state.customFailed
+      ? ["Could not draw", "\u201C" + nm + "\u201D"]
+      : ["Drawing", "\u201C" + nm + "\u201D\u2026"];
+    lines.forEach((l, i) => g.fillText(l, b[0] + b[2] / 2, b[1] + b[3] / 2 - 60 + i * 56));
+    g.font = "400 26px Poppins, sans-serif"; g.fillStyle = "#79838f";
+    if(state.customFailed) g.fillText("No other object was substituted.", b[0] + b[2] / 2, b[1] + b[3] / 2 + 62);
+    g.restore();
+  },
+  shade(g){
+    if(!state.customArt) return;
+    g.save(); this.clip(g);
+    const b = this.box;
+    hGrad(g, b[0], b[1], b[2], b[3], [[0, "rgba(0,0,0,0.16)"], [0.3, "rgba(0,0,0,0)"], [0.75, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.18)"]]);
+    vGrad(g, b[0], b[1], b[2], b[3] * 0.4, [[0, "rgba(255,255,255,0.10)"], [1, "rgba(255,255,255,0)"]]);
+    vGrad(g, b[0], b[1] + b[3] * 0.72, b[2], b[3] * 0.28, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.10)"]]);
+    g.restore();
+  },
+  details(g){}
+};
+
 /* map functions: default = bilinear over the object's quad */
 for(const id of Object.keys(OBJECTS)){
   const def = OBJECTS[id];
@@ -1069,6 +1123,7 @@ function buildObjectCanvas(res){
   const order = state.layers.filter(l => ["object", "design", "shading", "details"].includes(l.id));
   for(const L of order){
     if(!L.visible || L.opacity <= 0) continue;
+    if(L.id === "design" && state.object === "custom" && !state.customArt) continue; /* placeholder carries no design */
     g.save();
     g.globalAlpha = L.opacity;
     if(L.id === "object") def.base(g);
@@ -1142,7 +1197,7 @@ function drawObjectOnto(g, sceneH, oc){
     g.restore();
   } else {
     const s = oc.width / LS;
-    g.drawImage(oc, m.box[0] * s, m.box[1] * s, m.box[2] * s, m.box[3] * s, m.dx, m.dy, m.dw, m.dh);
+    g.drawImage(oc, m.box[0] * s, m.box[1] * s, m.box[2] * s, m.box[3] * s, m.dx, m.dy - (state.els.hanging ? 34 : 0), m.dw, m.dh);
   }
 }
 function drawBackground(g, sceneH){
@@ -1168,12 +1223,26 @@ function drawBackground(g, sceneH){
     vGrad(g, 0, 0, SW, sceneH, [[0, shade(bg, 42)], [1, shade(bg, 2)]]);
   }
 }
+/* The surface is a composed ELEMENT (§1): the scene preset only gives
+   the default; the prompt (or the Surface layer controls) overrides it. */
+function effSurface(){
+  if(state.scene === "flatlay") return "flat";
+  const s = state.els.surface;
+  if(s && s !== "auto") return s;
+  return { studio: "floor", hand: "floor", desk: "desk", outdoor: "grass", minimal: "none" }[state.scene] || "floor";
+}
+function horizonY(sceneH){
+  const s = effSurface();
+  return sceneH * (s === "desk" ? 0.60 : s === "grass" ? 0.72 : s === "floor" ? 0.74 : 0.80);
+}
 function drawSurface(g, sceneH){
   const bg = state.bgColor;
-  if(state.scene === "studio" || state.scene === "hand"){
+  const es = effSurface();
+  if(es === "none") return;
+  if(es === "floor"){
     vGrad(g, 0, sceneH * 0.74, SW, sceneH * 0.26, [[0, shade(bg, -3)], [1, shade(bg, -15)]]);
     vGrad(g, 0, sceneH * 0.715, SW, sceneH * 0.05, [[0, "rgba(0,0,0,0)"], [1, "rgba(0,0,0,0.05)"]]);
-  } else if(state.scene === "desk"){
+  } else if(es === "desk"){
     vGrad(g, 0, sceneH * 0.60, SW, sceneH * 0.40, [[0, "#b0825a"], [1, "#7d5a3c"]]);
     const rnd = mulberry32(1234);
     g.strokeStyle = "rgba(60,35,15,0.10)";
@@ -1187,12 +1256,12 @@ function drawSurface(g, sceneH){
     g.fillStyle = "rgba(0,0,0,0.10)";
     for(const f of [0.72, 0.85, 0.96]) g.fillRect(0, sceneH * f, SW, 3);
     g.fillStyle = "#6e4f33"; g.fillRect(0, sceneH - 22, SW, 22);
-  } else if(state.scene === "outdoor"){
+  } else if(es === "grass"){
     vGrad(g, 0, sceneH * 0.72, SW, sceneH * 0.28, [[0, "#7fae5c"], [1, "#557c3c"]]);
     const rnd = mulberry32(777);
     g.fillStyle = "rgba(0,0,0,0.05)";
     for(let i = 0; i < 260; i++) g.fillRect(rnd() * SW, sceneH * 0.72 + rnd() * sceneH * 0.28, 3, 3);
-  } else if(state.scene === "flatlay"){
+  } else if(es === "flat"){
     const tile = document.createElement("canvas");
     tile.width = 14; tile.height = 14;
     const tg = tile.getContext("2d");
@@ -1206,6 +1275,73 @@ function drawSurface(g, sceneH){
     g.fillStyle = rg; g.fillRect(0, 0, SW, sceneH);
   }
   /* minimal: no separate surface */
+}
+/* Scene props layer: window (with its light), a potted plant, the light
+   beam and the hanging hook — each placed from the prompt's words and
+   individually hideable/reorderable like every other layer. */
+function drawProps(g, sceneH){
+  const bg = state.bgColor;
+  const hy = horizonY(sceneH);
+  if(state.els.window){
+    const side = state.els.window;
+    const wx = side === "left" ? 96 : SW - 96 - 330, wy = 84, ww = 330, wh = sceneH * 0.46;
+    const rg = g.createRadialGradient(wx + ww / 2, wy + wh / 2, 40, wx + ww / 2, wy + wh / 2, 560);
+    rg.addColorStop(0, "rgba(255,244,214,0.38)"); rg.addColorStop(1, "rgba(255,244,214,0)");
+    g.fillStyle = rg; g.fillRect(wx - 240, wy - 120, ww + 480, wh + 300);
+    g.fillStyle = shade(bg, -30); rr(g, wx - 12, wy - 12, ww + 24, wh + 24, 10); g.fill();
+    const pg = g.createLinearGradient(0, wy, 0, wy + wh);
+    pg.addColorStop(0, "#dceefb"); pg.addColorStop(1, "#f2f8fd");
+    g.fillStyle = pg; rr(g, wx, wy, ww, wh, 4); g.fill();
+    g.fillStyle = "rgba(255,255,255,0.5)";
+    g.beginPath(); g.moveTo(wx + 30, wy + wh - 40); g.lineTo(wx + 150, wy + 30); g.lineTo(wx + 205, wy + 30); g.lineTo(wx + 85, wy + wh - 40); g.closePath(); g.fill();
+    g.fillStyle = shade(bg, -30);
+    g.fillRect(wx + ww / 2 - 7, wy, 14, wh); g.fillRect(wx, wy + wh / 2 - 7, ww, 14);
+    g.fillStyle = shade(bg, -18); g.fillRect(wx - 20, wy + wh + 12, ww + 40, 14);
+  }
+  if(state.els.lightDir){
+    const fromLeft = state.els.lightDir === "left";
+    const lg = g.createLinearGradient(fromLeft ? 0 : SW, 0, fromLeft ? SW * 0.62 : SW * 0.38, 0);
+    lg.addColorStop(0, "rgba(255,240,200,0.20)"); lg.addColorStop(1, "rgba(255,240,200,0)");
+    g.fillStyle = lg; g.fillRect(0, 0, SW, hy);
+  }
+  if(state.els.plant){
+    const cx = state.els.plant === "left" ? 228 : SW - 228;
+    const baseY = hy + (sceneH - hy) * 0.34;
+    g.fillStyle = "rgba(0,0,0,0.16)"; ell(g, cx, baseY + 8, 74, 13); g.fill();
+    const rnd = mulberry32(42);
+    g.strokeStyle = "#2c6e31"; g.lineWidth = 5; g.lineCap = "round";
+    const leaves = [];
+    for(let i = 0; i < 7; i++){
+      const a = -Math.PI / 2 + (i - 3) * 0.34, len = 120 + rnd() * 90;
+      leaves.push([a, len]);
+      g.beginPath(); g.moveTo(cx, baseY - 96);
+      g.quadraticCurveTo(cx + Math.cos(a) * len * 0.5, baseY - 96 + Math.sin(a) * len * 0.6, cx + Math.cos(a) * len, baseY - 96 + Math.sin(a) * len);
+      g.stroke();
+    }
+    const greens = ["#2f7d3c", "#3f9e4d", "#57b25e", "#2c6e31"];
+    leaves.forEach(([a, len], i) => {
+      const tx = cx + Math.cos(a) * len, ty = baseY - 96 + Math.sin(a) * len;
+      g.save(); g.translate(tx, ty); g.rotate(a + Math.PI / 2);
+      g.fillStyle = greens[i % greens.length];
+      g.beginPath(); g.ellipse(0, -26, 15, 30, 0, 0, 7); g.fill();
+      g.restore();
+    });
+    g.fillStyle = "#a85f3d";
+    g.beginPath(); g.moveTo(cx - 56, baseY - 98); g.lineTo(cx + 56, baseY - 98); g.lineTo(cx + 42, baseY); g.lineTo(cx - 42, baseY); g.closePath(); g.fill();
+    g.fillStyle = "#bf7350"; g.fillRect(cx - 62, baseY - 116, 124, 20);
+    g.fillStyle = "rgba(0,0,0,0.12)"; g.fillRect(cx - 62, baseY - 100, 124, 5);
+  }
+  if(state.els.hanging){
+    const m = objMetrics(sceneH);
+    g.strokeStyle = "rgba(60,60,60,0.55)"; g.lineWidth = 4; g.lineCap = "round";
+    if(state.object === "tote"){
+      g.beginPath(); g.moveTo(m.cx - m.dw * 0.18, m.dy + 4); g.lineTo(m.cx, m.dy - 52); g.lineTo(m.cx + m.dw * 0.18, m.dy + 4); g.stroke();
+    } else {
+      g.beginPath(); g.moveTo(m.cx, m.dy - 52); g.lineTo(m.cx, m.dy + 2); g.stroke();
+    }
+    g.fillStyle = "#3c4046"; ell(g, m.cx, m.dy - 56, 9, 9); g.fill();
+    g.fillStyle = "rgba(255,255,255,0.35)"; ell(g, m.cx - 3, m.dy - 59, 3, 3); g.fill();
+  }
 }
 function drawShadow(g, sceneH, oc){
   const m = objMetrics(sceneH);
@@ -1233,9 +1369,26 @@ function drawShadow(g, sceneH, oc){
     g.restore();
     return;
   }
+  if(state.els.hanging && oc){
+    const crop = cropCanvas(oc, m.box);
+    const sil = document.createElement("canvas");
+    sil.width = crop.width; sil.height = crop.height;
+    const sg = sil.getContext("2d");
+    sg.drawImage(crop, 0, 0);
+    sg.globalCompositeOperation = "source-in";
+    sg.fillStyle = "#000"; sg.fillRect(0, 0, sil.width, sil.height);
+    g.save();
+    g.globalAlpha = 0.16 * soft; g.drawImage(sil, m.dx + 20, m.dy + 26, m.dw, m.dh);
+    g.globalAlpha = 0.08 * soft; g.drawImage(sil, m.dx + 42, m.dy + 48, m.dw, m.dh);
+    g.restore();
+    return;
+  }
   const grow = 1 + ss * 0.55;
+  /* the floor shadow falls AWAY from the light: window/light from the
+     left throws it to the right, and vice versa */
+  const lx = state.els.lightDir === "left" ? 56 : state.els.lightDir === "right" ? -56 : 14;
   g.save();
-  g.translate(m.cx + 14, m.bottom - 4); g.scale(1, 0.16);
+  g.translate(m.cx + lx, m.bottom - 4); g.scale(1, 0.16);
   let rg = g.createRadialGradient(0, 0, 4, 0, 0, m.dw * 0.46 * grow);
   rg.addColorStop(0, `rgba(0,0,0,${0.34 * soft})`);
   if(ss > 0) rg.addColorStop(Math.max(0.08, 0.55 - ss * 0.3), `rgba(0,0,0,${(0.34 * soft * 0.45).toFixed(3)})`);
@@ -1244,7 +1397,7 @@ function drawShadow(g, sceneH, oc){
   g.beginPath(); g.arc(0, 0, m.dw * 0.46 * grow, 0, 7); g.fill();
   g.restore();
   g.save();
-  g.translate(m.cx, m.bottom - 2); g.scale(1, 0.07);
+  g.translate(m.cx + lx * 0.8, m.bottom - 2); g.scale(1, 0.07);
   rg = g.createRadialGradient(0, 0, 2, 0, 0, m.dw * 0.33 * grow);
   rg.addColorStop(0, `rgba(0,0,0,${0.22 * soft})`); rg.addColorStop(1, "rgba(0,0,0,0)");
   g.fillStyle = rg;
@@ -1273,6 +1426,7 @@ function renderScene(g, W, H){
     g.globalAlpha = L.opacity;
     if(L.id === "background") drawBackground(g, sceneH);
     else if(L.id === "surface") drawSurface(g, sceneH);
+    else if(L.id === "props") drawProps(g, sceneH);
     else if(L.id === "shadow") drawShadow(g, sceneH, oc);
     g.restore();
   }
@@ -1286,7 +1440,7 @@ function renderExportCanvas(W, H){
 }
 
 /* ================= prompt parser ================= */
-const STOPWORDS = new Set(("a an the of on in at with and or to for me my your show please make made create made mockup mock up design designs scene background front view photo realistic image picture style look vibe hd high resolution quality product blank empty clean simple modern styled photography shot render template cover framed").split(" "));
+const STOPWORDS = new Set(("a an the of on in at with and or to for me my your show please make made create made mockup mock up designs scene background front view photo realistic image picture style look vibe hd high resolution quality product blank empty clean simple modern styled photography shot render template cover framed wooden wall floor window plant potted light hanging hung centred centered centre center big small large huge tiny left right top bottom side beside next near against from").split(" "));
 const OBJECT_PATTERNS = [
   ["business card", "card"], ["tote bag", "tote"], ["t-shirt", "tshirt"], ["t shirt", "tshirt"], ["tee", "tshirt"],
   ["hoodie", "hoodie"], ["macbook", "laptop"], ["laptop", "laptop"], ["ipad", "tablet"], ["tablet", "tablet"],
@@ -1336,7 +1490,7 @@ function parsePrompt(text){
     while((wm = wre.exec(work)) !== null) words.push({ w: wm[0], i: wm.index });
     const isColorTok = (a, b) => { if(b && NAMED_COLORS[a + " " + b]) return a + " " + b; if(NAMED_COLORS[a]) return a; return null };
     const isSceneTok = (a, b) => { if(b && SCENE_TOK[a + " " + b]) return a + " " + b; if(SCENE_TOK[a]) return a; return null };
-    const isSrcTok = a => ["pattern", "text", "logo", "gradient", "upload", "photo", "shadow", "design"].includes(a);
+    const isSrcTok = a => ["pattern", "text", "logo", "gradient", "upload", "photo", "shadow", "design", "plant", "window", "floor"].includes(a);
     let wi = 0;
     while(wi < words.length){
       if(!cues.has(words[wi].w)){ wi++; continue }
@@ -1359,6 +1513,9 @@ function parsePrompt(text){
         for(const name of COLOR_NAMES){ if(spanText.includes(" " + name + " ")){ const hx = NAMED_COLORS[name]; if(!out.excludedColors.includes(hx)) out.excludedColors.push(hx) } }
         spanText.replace(/#([0-9a-f]{6}|[0-9a-f]{3})\b/g, (m, h) => { const hx = normHex(h); if(!out.excludedColors.includes(hx)) out.excludedColors.push(hx); return m });
         for(const tok of Object.keys(SCENE_TOK)){ if(spanText.includes(" " + tok + " ")){ const id = SCENE_TOK[tok]; if(!out.excludedScenes.includes(id)) out.excludedScenes.push(id) } }
+        if(/\bplant\b/.test(spanText)) out.noPlant = true;
+        if(/\bwindow\b/.test(spanText)) out.noWindow = true;
+        if(/\bfloor\b/.test(spanText)) out.noFloor = true;
         if(/\bpattern\b/.test(spanText)) out.noPattern = true;
         if(/\btext\b|\blogo\b|\bdesign\b/.test(spanText)) out.noText = true;
         if(/\bgradient\b/.test(spanText)) out.noGradient = true;
@@ -1460,6 +1617,79 @@ function parsePrompt(text){
   if(/\bpastel\b/.test(work)){ out.pastel = Math.max(out.pastel || 0, 0.45); work = work.replace(/\bpastel\b/g, "      "); }
   if(/\bsoft\b/.test(work)){ out.pastel = Math.max(out.pastel || 0, 0.3); work = work.replace(/\bsoft\b/g, "    "); }
   if(/\bwarm\b/.test(work)){ out.warm = true; work = work.replace(/\bwarm\b/g, "    "); }
+  /* ---- scene elements (§1): the prompt composes the set — desk/floor
+     surface, plant, window, light direction, hanging — each becomes its
+     own editable layer/state, never a fixed scene preset. ---- */
+  out.els = { surface: null, plant: null, window: null, lightDir: null, hanging: false };
+  {
+    const lm = work.match(/\blight\b[^.,]{0,40}?\bfrom the (left|right)\b/);
+    if(lm){ out.els.lightDir = lm[1]; out.notes.push("light from the " + lm[1]); work = work.replace(lm[0], " ".repeat(lm[0].length)); }
+    if(/\bwindow\b/.test(work) && !out.noWindow){
+      const ws = (work.match(/\bwindow\b[^.,]{0,30}?\bon the (left|right)\b/) || [])[1]
+        || (work.match(/\b(left|right)\b[^.,]{0,20}?\bwindow\b/) || [])[1]
+        || out.els.lightDir || "left";
+      out.els.window = ws; out.notes.push("window: " + ws);
+      if(!out.els.lightDir) out.els.lightDir = ws;
+    }
+    if(out.noWindow) out.els.window = null;
+    work = work.replace(/\bwindow\b/g, "      ");
+    if(out.els.lightDir) work = work.replace(/\blight\b/g, "     ");
+    if(/\bplant\b|\bpotted\b/.test(work) && !out.noPlant){
+      const ps = (work.match(/\bplant\b[^.,]{0,30}?\bon the (left|right)\b/) || [])[1]
+        || (work.match(/\b(left|right)\b[^.,]{0,16}?\bplant\b/) || [])[1] || "right";
+      out.els.plant = ps; out.notes.push("plant: " + ps);
+    }
+    if(out.noPlant) out.els.plant = null;
+    work = work.replace(/\bplant\b|\bpotted\b/g, "     ");
+    if(/\bhanging\b|\bhung\b/.test(work)){ out.els.hanging = true; out.notes.push("hanging on the wall"); work = work.replace(/\bhanging\b|\bhung\b/g, "       "); }
+    if(/\bfloor\b/.test(work)){ if(!out.noFloor && !out.els.surface) out.els.surface = "floor"; work = work.replace(/\bfloor\b/g, "     "); }
+    work = work.replace(/\bwooden\b/g, "      ");
+    work = work.replace(/\bwall\b/g, "    ");
+    if(out.noDesk) out.notes.push("no desk — plain floor instead");
+  }
+  /* ---- design placement + scale from the prompt's own words ---- */
+  {
+    const sm = work.match(/\b(design|logo|print)\b[^.,]{0,30}?\b(huge|big|large|small|tiny)\b/)
+      || work.match(/\b(huge|big|large|small|tiny)\s+(design|logo|print)\b/);
+    if(sm){
+      const w = sm[2] && ["huge", "big", "large", "small", "tiny"].includes(sm[2]) ? sm[2] : sm[1];
+      out.designScale = { huge: 1.35, big: 1.18, large: 1.12, small: 0.7, tiny: 0.5 }[w];
+      out.notes.push("design size: " + w);
+    }
+    const pm = work.match(/\b(design|logo|print)\b[^.,]{0,30}?\b(centred|centered|centre|center|left|right|top|bottom)\b/);
+    if(pm){
+      const w = pm[2];
+      out.designPos = ["centred", "centered", "centre", "center"].includes(w) ? "centre" : w;
+      out.notes.push("design position: " + out.designPos);
+    }
+    work = work.replace(/\bcentred\b|\bcentered\b/g, "        ");
+    work = work.replace(/\bdesign\b/g, "      ");
+  }
+  /* ---- subject-on-demand (§7): an object outside the built 11 is
+     NAMED, never substituted. Detect "<phrase> mockup" / "mockup of
+     <phrase>" / a leading noun phrase, minus colours and materials. ---- */
+  if(!out.object){
+    const rawLow = " " + String(text).toLowerCase().replace(/\s+/g, " ") + " ";
+    let phrase = null;
+    let cm = rawLow.match(/\bmockup of (?:a |an |the )?([a-z][a-z \-]{2,40})/)
+      || rawLow.match(/\b([a-z][a-z \-]{2,40}?)\s+mockup\b/);
+    if(cm) phrase = cm[1];
+    if(!phrase){
+      const seg = rawLow.split(/[,;.]/)[0];
+      phrase = seg.replace(/\b(on|in|with|against|at|studio|desk|outdoor|minimal|flat lay|hanging|plain|wall|floor|window|light|plant|scene|background|design|logo|text|pattern|gradient|upload|my|a|an|the|and|no|not|without)\b/g, " ").trim();
+    }
+    if(phrase){
+      const strip = new Set(["dark", "light", "soft", "plain", "big", "small", "large", "wooden", "metal", "steel", "stainless", "glass", "plastic", "ceramic", "canvas", "leather", "custom", "blank", "new", "white", "black"]);
+      for(const cn of COLOR_NAMES) for(const t of cn.split(" ")) strip.add(t);
+      const kept = phrase.trim().replace(/\s+/g, " ").split(" ").filter(w => w && !strip.has(w));
+      const cand = kept.join(" ");
+      if(cand && kept.length <= 3 && kept.every(w => w.length >= 3) && !/something|anything|stuff/.test(cand)
+        && !OBJECT_PATTERNS.some(([w]) => w === cand)){
+        out.customSubject = cand;
+        for(const w of kept) work = work.replace(new RegExp("\\b" + w + "\\b", "g"), " ".repeat(w.length));
+      }
+    }
+  }
   if(/\bplain\b/.test(work)){ out.plainBg = true; out.notes.push("plain background"); work = work.replace(/\bplain\b/g, "     "); }
   work = work.replace(/\bjust\b/g, "    ");
   /* unknown words */
@@ -1472,9 +1702,23 @@ function parsePrompt(text){
   return out;
 }
 function applyParsed(p, rawText){
+  if(p.customSubject && !p.object){
+    /* on-demand object: register it as the current object NOW (its base
+       is drawn async by startCustomDraw); nothing else is substituted */
+    state.object = "custom";
+    state.customName = p.customSubject;
+    state.customArt = null; state.customFailed = false; state.customFailMsg = "";
+    state.design = defaultDesign("custom");
+    state.objColor = OBJECTS.custom.defObj;
+    state.objX = 750; state.objY = 520; state.objScale = 1;
+    if(!p.scene) state.scene = "studio";
+    if(!p.angle) state.angle = "front";
+    if(!p.bgColor) state.bgColor = "#e9e7e2";
+  }
   if(p.object && p.object !== state.object){
     state.design = defaultDesign(p.object);
     state.objColor = OBJECTS[p.object].defObj;
+    state.objX = 750; state.objY = 520; state.objScale = 1;
     /* a new object is a new creation: scene/angle/background from an
        earlier prompt must not leak in unless this prompt names them
        (the prompt beats stale form fields). */
@@ -1491,7 +1735,7 @@ function applyParsed(p, rawText){
      backdrop flag follows the prompt (set when named, cleared when a
      later prompt doesn't ask for it) */
   state.plainBg = !!p.plainBg;
-  if(p.shadowSoft !== undefined && p.shadowSoft !== null) state.shadowSoft = p.shadowSoft;
+  state.shadowSoft = (p.shadowSoft !== undefined && p.shadowSoft !== null) ? p.shadowSoft : 0;
   if(state.scene !== "flatlay" && state.angle === "flatlay") state.angle = "front";
   if(p.objColor) state.objColor = p.objColor;
   if(p.source) state.design.source = p.source;
@@ -1516,7 +1760,34 @@ function applyParsed(p, rawText){
     state.design.source = p.noText ? "none" : defaultDesign(state.object).source;
   if(p.noText && p.text == null && state.design.source !== "upload")
     state.design.source = "none";
-  if(p.noShadow) layerById("shadow").visible = false;
+  /* shadow visibility follows THIS prompt (no stale hidden shadow) */
+  layerById("shadow").visible = !p.noShadow;
+  /* ---- compose the scene elements from this prompt's words (§1) ---- */
+  state.els = { surface: "auto", plant: null, window: null, lightDir: null, hanging: false };
+  if(p.els){
+    if(p.els.surface) state.els.surface = p.els.surface;
+    if(p.els.plant) state.els.plant = p.els.plant;
+    if(p.els.window) state.els.window = p.els.window;
+    if(p.els.lightDir) state.els.lightDir = p.els.lightDir;
+    if(p.els.hanging){
+      state.els.hanging = true;
+      state.angle = "front";
+      if(!p.els.surface && state.scene !== "desk") state.els.surface = "none";
+    }
+  }
+  if(state.scene === "desk" && state.els.surface === "auto") state.els.surface = "desk";
+  if(p.noDesk){
+    if(state.els.surface === "desk") state.els.surface = "floor";
+    if(state.scene === "desk") state.scene = "studio";
+  }
+  if(state.els.plant && state.els.surface === "auto" && state.scene === "minimal" && !p.noFloor)
+    state.els.surface = "floor";
+  if(p.noPlant) state.els.plant = null;
+  if(p.noWindow) state.els.window = null;
+  /* ---- design placement + scale follow this prompt (§1) ---- */
+  state.design.scale = p.designScale || 1;
+  state.design.offX = p.designPos === "left" ? -0.55 : p.designPos === "right" ? 0.55 : 0;
+  state.design.offY = p.designPos === "top" ? -0.5 : p.designPos === "bottom" ? 0.5 : 0;
   /* descriptive transforms on the colours this prompt produced */
   if(p.pastel){
     state.objColor = shade(state.objColor, Math.round(p.pastel * 100));
@@ -1530,6 +1801,16 @@ function applyParsed(p, rawText){
       state.design.textColor = "#1e2a52";
   }
   if(p.warm) state.bgColor = blendHex(state.bgColor, "#ffd9a3", 0.22);
+  /* contrast guard (§3): a text design whose colour is within a hair of
+     the object colour would be invisible — flip it to a readable ink
+     and SAY so on a chip, never silently */
+  if(state.design.source === "text" && state.object !== "custom"){
+    const lt = lum(state.design.textColor), lo = lum(state.objColor);
+    if(Math.abs(lt - lo) < 0.22){
+      state.design.textColor = lo > 0.5 ? "#1e2a52" : "#ffffff";
+      p.notes.push("text colour adjusted for contrast (it matched the object colour and would have been invisible)");
+    }
+  }
   if(state.scene === "hand" && !["phone", "tablet"].includes(state.object)){
     state.scene = "studio";
     p.notes.push("Hand scene works with phone/tablet — switched to Studio for the " + OBJECTS[state.object].name + ".");
@@ -1574,8 +1855,28 @@ function applyRefine(text){
   else if(/\b(design|logo|text)\b[^.]*\bsmaller\b|\bsmaller\b[^.]*\b(design|logo|text)\b/.test(t)){ state.design.scale = clamp(state.design.scale / 1.2, 0.2, 2.5); applied.push("design reduced"); }
   else if(/\bbigger\b|\blarger\b/.test(t)){ state.objScale = clamp(state.objScale * 1.15, 0.3, 2.2); applied.push("object enlarged"); }
   else if(/\bsmaller\b/.test(t)){ state.objScale = clamp(state.objScale / 1.15, 0.3, 2.2); applied.push("object reduced"); }
+  /* scene elements via refine: plant / window / light / hanging / desk */
+  if(/\bremove\b[^.]*\bplant\b|\bno plant\b/.test(t)){ state.els.plant = null; applied.push("plant removed"); }
+  else if(/\bplant\b/.test(t) && /\badd\b|\bwith\b|\bput\b/.test(t)){ state.els.plant = /\bleft\b/.test(t) ? "left" : "right"; applied.push("plant added on the " + state.els.plant); }
+  if(/\bremove\b[^.]*\bwindow\b|\bno window\b/.test(t)){ state.els.window = null; applied.push("window removed"); }
+  else if(/\bwindow\b/.test(t) && /\badd\b|\bwith\b|\bput\b/.test(t)){ state.els.window = /\bright\b/.test(t) ? "right" : "left"; if(!state.els.lightDir) state.els.lightDir = state.els.window; applied.push("window added on the " + state.els.window); }
+  const ld = t.match(/\blight\b[^.]*?\bfrom the (left|right)\b/);
+  if(ld){ state.els.lightDir = ld[1]; applied.push("light now from the " + ld[1] + " (shadow follows)"); }
+  if(/\bhang(ing)?\b[^.]*\b(wall|it|up)\b|\bhang it\b/.test(t)){ state.els.hanging = true; if(state.els.surface === "auto") state.els.surface = "none"; applied.push("object hung on the wall"); }
+  if(/\bno desk\b/.test(t)){ if(state.els.surface === "desk") state.els.surface = "floor"; if(state.scene === "desk") state.scene = "studio"; applied.push("desk removed"); }
+  if(/\bcent(re|er)(e|ed)?\b[^.]*\b(design|logo|print)\b|\b(design|logo|print)\b[^.]*\bcent(re|er)/.test(t)){ state.design.offX = 0; state.design.offY = 0; applied.push("design centred"); }
+  /* design move (before the object move): "move the design left" */
+  const dmv = t.match(/\bmove\b[^.]*?\b(design|logo|print)\b[^.]*?\b(left|right|up|down)\b/) || t.match(/\b(design|logo|print)\b[^.]*?\b(left|right|up|down)\b\s*$/);
+  if(dmv){
+    const d = dmv[2];
+    if(d === "left") state.design.offX = clamp(state.design.offX - 0.25, -1, 1);
+    if(d === "right") state.design.offX = clamp(state.design.offX + 0.25, -1, 1);
+    if(d === "up") state.design.offY = clamp(state.design.offY - 0.25, -1, 1);
+    if(d === "down") state.design.offY = clamp(state.design.offY + 0.25, -1, 1);
+    applied.push("design moved " + d);
+  }
   const mv = t.match(/\bmove\b[^.]*?\b(left|right|up|down)\b/) || t.match(/\b(left|right|up|down)\b\s*$/);
-  if(/\bmove\b/.test(t) && mv){
+  if(/\bmove\b/.test(t) && mv && !dmv){
     const d = mv[1];
     if(d === "left") state.objX -= 60; if(d === "right") state.objX += 60;
     if(d === "up") state.objY -= 60; if(d === "down") state.objY += 60;
@@ -1597,9 +1898,222 @@ function applyRefine(text){
   if(sw){
     const hit = OBJECT_PATTERNS.find(([w]) => sw[1].trim().startsWith(w) || sw[1].trim() === w);
     if(hit && hit[1] !== state.object){ state.object = hit[1]; applied.push("object changed to " + OBJECTS[hit[1]].name); }
+    else if(!hit){
+      const phrase = sw[1].trim().replace(/\s+/g, " ");
+      if(phrase && phrase.split(" ").length <= 3){ state._refineCustom = phrase; applied.push("object changed to " + phrase + " (drawn for your words)"); }
+    }
   }
   return applied;
 }
+/* ================= subject-on-demand: object drawing (§7) =================
+   An object outside the built 11 is drawn by Gemini (shared Studio key,
+   gemini-3.1-flash-lite) as a FLAT mockup base under the VectorForge
+   discipline: paths only, flat hex fills, closed paths, no text /
+   gradients / filters / strokes / arcs. Hard validation, up to 3 tries,
+   25 s timeout, localStorage cache. Failure is honest and visible: the
+   object space shows a placeholder NAMING the object — another object
+   is NEVER substituted. */
+const GEMINI_MODEL = "gemini-3.1-flash-lite";
+function geminiKey(){
+  try {
+    const k = localStorage.getItem("vf_gemini_key") || localStorage.getItem("psd_studio_pro_gemini_key_v2") || localStorage.getItem("calendar_gemini_key");
+    return k ? String(k).trim() : "";
+  } catch(e){ return ""; }
+}
+function geminiText(key, instruction, timeoutMs){
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" + GEMINI_MODEL + ":generateContent?key=" + encodeURIComponent(key);
+  const ctrl = ("AbortController" in window) ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 25000) : null;
+  const done = () => { if(timer) clearTimeout(timer); };
+  return fetch(url, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ contents: [{ parts: [{ text: instruction }] }], generationConfig: { temperature: 0.4 } }),
+    signal: ctrl ? ctrl.signal : undefined
+  }).then(resp => {
+    if(resp.status === 429){ done(); throw new Error("QUOTA"); }
+    if(resp.status === 400 || resp.status === 403){ done(); throw new Error("BADKEY"); }
+    if(!resp.ok){ done(); throw new Error("HTTP " + resp.status); }
+    return resp.json();
+  }).then(data => {
+    done();
+    const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+    let text = "";
+    if(parts) parts.forEach(p => { if(p.text) text += p.text; });
+    return text;
+  }, err => { done(); throw err; });
+}
+function parsePathData(d){
+  if(typeof d !== "string" || !d) return null;
+  const toks = d.match(/[a-zA-Z]|-?\d*\.?\d+(?:e[-+]?\d+)?/g);
+  if(!toks) return null;
+  const segs = []; let i = 0, cmd = null, cx = 0, cy = 0, sx0 = 0, sy0 = 0;
+  const isCmd = t => /^[a-zA-Z]$/.test(t);
+  const num = () => parseFloat(toks[i++]);
+  const hasNum = () => i < toks.length && !isCmd(toks[i]);
+  while(i < toks.length){
+    if(isCmd(toks[i])){ cmd = toks[i]; i++; }
+    if(!cmd) return null;
+    const rel = cmd === cmd.toLowerCase(), C = cmd.toUpperCase();
+    if(C === "Z"){ segs.push({ c: "Z", pts: [] }); cx = sx0; cy = sy0; cmd = null; continue; }
+    if(C === "S" || C === "T" || C === "A") return null;
+    let need = C === "C" ? 6 : C === "Q" ? 4 : (C === "H" || C === "V") ? 1 : 2;
+    let first = true, CC = C;
+    while(hasNum()){
+      const v = [];
+      for(let j = 0; j < need; j++){ if(!hasNum()) return null; v.push(num()); }
+      if(CC === "M"){
+        const mx = rel ? cx + v[0] : v[0], my = rel ? cy + v[1] : v[1];
+        if(first){ segs.push({ c: "M", pts: [mx, my] }); sx0 = mx; sy0 = my; } else segs.push({ c: "L", pts: [mx, my] });
+        cx = mx; cy = my;
+      } else if(CC === "L"){
+        const lx2 = rel ? cx + v[0] : v[0], ly2 = rel ? cy + v[1] : v[1];
+        segs.push({ c: "L", pts: [lx2, ly2] }); cx = lx2; cy = ly2;
+      } else if(CC === "H"){
+        const hx = rel ? cx + v[0] : v[0]; segs.push({ c: "L", pts: [hx, cy] }); cx = hx;
+      } else if(CC === "V"){
+        const vy = rel ? cy + v[0] : v[0]; segs.push({ c: "L", pts: [cx, vy] }); cy = vy;
+      } else if(CC === "C"){
+        const p = [rel ? cx + v[0] : v[0], rel ? cy + v[1] : v[1], rel ? cx + v[2] : v[2], rel ? cy + v[3] : v[3], rel ? cx + v[4] : v[4], rel ? cy + v[5] : v[5]];
+        segs.push({ c: "C", pts: p }); cx = p[4]; cy = p[5];
+      } else if(CC === "Q"){
+        const q = [rel ? cx + v[0] : v[0], rel ? cy + v[1] : v[1], rel ? cx + v[2] : v[2], rel ? cy + v[3] : v[3]];
+        segs.push({ c: "Q", pts: q }); cx = q[2]; cy = q[3];
+      } else return null;
+      first = false;
+      if(CC === "M"){ CC = "L"; need = 2; }
+    }
+    if(first) return null;
+  }
+  return segs.length ? segs : null;
+}
+function serializeSegs(segs, mapFn){
+  const R = v => Math.round(v * 10) / 10;
+  const out = [];
+  segs.forEach(s => {
+    if(s.c === "Z"){ out.push("Z"); return; }
+    const nums = [];
+    for(let j = 0; j < s.pts.length; j += 2){
+      const pt = mapFn ? mapFn(s.pts[j], s.pts[j + 1]) : [s.pts[j], s.pts[j + 1]];
+      nums.push(R(pt[0]), R(pt[1]));
+    }
+    out.push(s.c + nums.join(" "));
+  });
+  return out.join(" ");
+}
+function pathBBox(d){
+  const segs = parsePathData(d);
+  if(!segs) return { x: 0, y: 0, w: 0, h: 0 };
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  segs.forEach(s => { for(let j = 0; j < s.pts.length; j += 2){ x0 = Math.min(x0, s.pts[j]); x1 = Math.max(x1, s.pts[j]); y0 = Math.min(y0, s.pts[j + 1]); y1 = Math.max(y1, s.pts[j + 1]); } });
+  if(x0 === Infinity) return { x: 0, y: 0, w: 0, h: 0 };
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+function validateObjectSVG(text){
+  if(!text) return null;
+  let s = String(text); const a = s.indexOf("<svg"), b = s.lastIndexOf("</svg>");
+  if(a === -1 || b === -1 || b < a) return null;
+  s = s.slice(a, b + 6);
+  let doc;
+  try { doc = new DOMParser().parseFromString(s, "image/svg+xml"); } catch(e){ return null; }
+  if(!doc || doc.getElementsByTagName("parsererror").length) return null;
+  const root = doc.documentElement;
+  if(!root || root.tagName !== "svg") return null;
+  const vb = (root.getAttribute("viewBox") || "0 0 1000 1000").split(/[\s,]+/).map(Number);
+  if(vb.length !== 4 || !(vb[2] > 0) || !(vb[3] > 0)) return null;
+  const all = root.getElementsByTagName("*");
+  for(let i = 0; i < all.length; i++){
+    const el = all[i];
+    if(el.tagName !== "svg" && el.tagName !== "g" && el.tagName !== "path") return null;
+    if(el.getAttribute("transform") || el.getAttribute("filter") || el.getAttribute("opacity")) return null;
+  }
+  const paths = root.getElementsByTagName("path");
+  if(paths.length < 2 || paths.length > 60) return null;
+  const sx = 1000 / vb[2], sy = 1000 / vb[3], ox = -vb[0] * sx, oy = -vb[1] * sy;
+  const prims = [];
+  for(let i = 0; i < paths.length; i++){
+    const el = paths[i];
+    let fill = (el.getAttribute("fill") || "").trim().toLowerCase();
+    if(/^#[0-9a-f]{3}$/.test(fill)) fill = "#" + fill[1] + fill[1] + fill[2] + fill[2] + fill[3] + fill[3];
+    if(!/^#[0-9a-f]{6}$/.test(fill)) return null;
+    const stroke = el.getAttribute("stroke");
+    if(stroke && stroke !== "none") return null;
+    if(el.getAttribute("fill-opacity") || el.getAttribute("stroke-width")) return null;
+    const segs = parsePathData(el.getAttribute("d") || "");
+    if(!segs) return null;
+    if(!segs.some(sg => sg.c === "Z")) return null;
+    prims.push({ d: serializeSegs(segs, (x, y) => [ox + x * sx, oy + y * sy]), fill });
+  }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for(const pr of prims){ const bb = pathBBox(pr.d); x0 = Math.min(x0, bb.x); y0 = Math.min(y0, bb.y); x1 = Math.max(x1, bb.x + bb.w); y1 = Math.max(y1, bb.y + bb.h); }
+  if(x1 - x0 < 150 || y1 - y0 < 150) return null; /* not a credible object base */
+  return { prims };
+}
+function customSilhouette(){
+  if(!state.customArt || !state.customArt.prims) return null;
+  let best = null, ba = -1;
+  for(const pr of state.customArt.prims){ const bb = pathBBox(pr.d); const ar = bb.w * bb.h; if(ar > ba){ ba = ar; best = pr; } }
+  return best;
+}
+function fitCustomBox(){
+  const def = OBJECTS.custom;
+  if(!state.customArt){ def.box = [250, 150, 500, 700]; def.quad = [[325, 260], [675, 260], [675, 760], [325, 760]]; return; }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for(const pr of state.customArt.prims){ const bb = pathBBox(pr.d); x0 = Math.min(x0, bb.x); y0 = Math.min(y0, bb.y); x1 = Math.max(x1, bb.x + bb.w); y1 = Math.max(y1, bb.y + bb.h); }
+  const pad = 24;
+  const bx = clamp(Math.floor(x0 - pad), 0, 990), by = clamp(Math.floor(y0 - pad), 0, 990);
+  const bw = clamp(Math.ceil(x1 - x0 + pad * 2), 60, 1000 - bx), bh = clamp(Math.ceil(y1 - y0 + pad * 2), 60, 1000 - by);
+  def.box = [bx, by, bw, bh];
+  const iw = bw * 0.62, ih = bh * 0.36, ix = bx + (bw - iw) / 2, iy = by + bh * 0.56 - ih / 2;
+  def.quad = [[ix, iy], [ix + iw, iy], [ix + iw, iy + ih], [ix, iy + ih]];
+}
+const OBJ_CACHE_KEY = "mk_drawn_object_v1";
+function loadObjCache(){ try { return JSON.parse(localStorage.getItem(OBJ_CACHE_KEY) || "{}") || {}; } catch(e){ return {}; } }
+function saveObjCache(m){ try { localStorage.setItem(OBJ_CACHE_KEY, JSON.stringify(m)); } catch(e){} }
+function objectInstruction(subject){
+  return "You are a vector illustrator. Draw ONLY this product object, front view, centred, filling most of the canvas, as a FLAT SVG mockup base: \u201C" + subject + "\u201D.\n"
+    + "Canvas: <svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1000 1000\">.\n"
+    + "STRICT RULES \u2014 the file is rejected unless every rule is followed:\n"
+    + "1. Reply with ONLY the SVG code. No markdown fences, no explanation.\n"
+    + "2. Use ONLY <path> elements, grouped inside <g id=\"...\"> groups with meaningful names. No other shape elements, no <text>, no <image>.\n"
+    + "3. Every path has a flat fill with a 6-digit hex colour (fill=\"#rrggbb\") and is CLOSED (its d ends with Z).\n"
+    + "4. NO strokes, NO gradients, NO filters, NO opacity, NO transforms. Path commands M, L, C, Q, Z only \u2014 no arcs (no A command).\n"
+    + "5. NO background rectangle and nothing behind the object \u2014 draw the object only, on empty canvas.\n"
+    + "6. The FIRST path is the object's main body silhouette, in the object's main colour. Add simple flat detail paths on top (cap, label area, seams, handle \u2014 whatever the object really has). 6\u201330 paths in total.\n"
+    + "7. The object must be unmistakable: " + subject + ". Leave the central area of the body plain and uncluttered \u2014 a user's design will be printed there.";
+}
+async function startCustomDraw(subject){
+  state.customName = subject;
+  state.customArt = null; state.customFailed = false; state.customFailMsg = "";
+  fitCustomBox();
+  const cache = loadObjCache(), ck = subject.toLowerCase();
+  if(cache[ck] && cache[ck].prims){ state.customArt = cache[ck]; fitCustomBox(); return "cached"; }
+  const key = geminiKey();
+  if(!key){
+    state.customFailed = true;
+    state.customFailMsg = "drawing it needs the shared Gemini key, which is not set. Set the key once in CraftGrid Studio, then run the prompt again";
+    return "nokey";
+  }
+  for(let attempt = 1; attempt <= 3; attempt++){
+    try {
+      let instr = objectInstruction(subject);
+      if(attempt > 1) instr += "\n\nIMPORTANT: your previous reply was rejected. Follow EVERY rule exactly \u2014 only <path> elements with hex fills, every path closed with Z, no arcs, no strokes, no gradients, no background rectangle, and reply with the SVG code only.";
+      const txt = await geminiText(key, instr, 25000);
+      const v = validateObjectSVG(txt);
+      if(v){ state.customArt = v; fitCustomBox(); const m = loadObjCache(); m[ck] = v; saveObjCache(m); return "drawn"; }
+    } catch(e){
+      if(e.message === "QUOTA"){ state.customFailed = true; state.customFailMsg = "the Gemini quota limit was reached (HTTP 429)"; return "failed"; }
+      if(e.message === "BADKEY"){ state.customFailed = true; state.customFailMsg = "the Gemini key was rejected by Google"; return "failed"; }
+    }
+  }
+  state.customFailed = true;
+  state.customFailMsg = "the drawing service returned art that failed validation three times";
+  return "failed";
+}
+function displayObjName(){
+  if(state.object === "custom") return (state.customName || "custom object").replace(/\b\w/g, c => c.toUpperCase());
+  return OBJECTS[state.object].name;
+}
+
 /* ================= metadata ================= */
 const OBJ_KW = {
   phone: ["phone mockup", "smartphone mockup", "mobile phone template", "app presentation", "phone screen mockup", "device mockup", "ui presentation", "phone wallpaper design"],
@@ -1625,18 +2139,19 @@ const SCENE_KW = {
 const GENERIC_KW = ["mockup", "mockup template", "product mockup", "presentation template", "branding mockup", "design presentation", "customizable mockup", "blank template", "showcase your design", "print on demand", "merchandising", "advertising template", "marketing material", "digital download", "product display", "blank mockup", "high resolution", "commercial presentation", "design showcase", "template design", "present your artwork", "portfolio presentation", "shop product image", "etsy listing image", "social media presentation", "mockup design", "blank product", "customizable template", "design your own", "instant download", "creative presentation", "brand identity", "small business branding", "seller presentation", "listing photo template", "promotional material", "packaging presentation", "label presentation", "print template", "digital mockup", "online mockup generator", "product listing image"];
 function buildMeta(){
   const def = OBJECTS[state.object];
+  const defName = displayObjName();
   const d = state.design;
   const designDesc = d.source === "upload" ? "your uploaded design" :
     d.source === "none" ? "no design (left blank)" :
     d.source === "pattern" ? `a ${d.pattern} pattern design` :
     d.source === "gradient" ? "a gradient design" : `a custom text logo design`;
   const sceneName = { studio: "studio", minimal: "minimal", desk: "desk", outdoor: "outdoor", flatlay: "flat lay", hand: "hand-held" }[state.scene];
-  const title = `${def.name} mockup with ${designDesc} — ${sceneName} scene, ${colorNameOf(state.objColor)} ${def.name.toLowerCase()}`;
-  const description = `A clean ${def.name.toLowerCase()} mockup scene on a ${sceneName} background presenting ${designDesc} on a ${colorNameOf(state.objColor)} ${def.name.toLowerCase()}. The design is warped onto the surface and shaded with the object's own light and folds, ready to present artwork, logos and products.`;
+  const title = `${defName} mockup with ${designDesc} — ${sceneName} scene, ${colorNameOf(state.objColor)} ${defName.toLowerCase()}`;
+  const description = `A clean ${defName.toLowerCase()} mockup scene on a ${sceneName} background presenting ${designDesc} on a ${colorNameOf(state.objColor)} ${defName.toLowerCase()}. The design is warped onto the surface and shaded with the object's own light and folds, ready to present artwork, logos and products.`;
   const pool = [
-    ...(OBJ_KW[state.object] || []),
+    ...(OBJ_KW[state.object] || (state.object === "custom" ? [defName.toLowerCase() + " mockup", defName.toLowerCase() + " template", defName.toLowerCase() + " design presentation"] : [])),
     ...(SCENE_KW[state.scene] || []),
-    colorNameOf(state.objColor) + " " + def.name.toLowerCase(),
+    colorNameOf(state.objColor) + " " + defName.toLowerCase(),
     colorNameOf(state.bgColor) + " background",
     d.source === "text" ? "logo presentation" : d.source === "pattern" ? "pattern design" : "custom design",
     ...GENERIC_KW
@@ -1662,7 +2177,7 @@ function setStatus(id, msg, ok){
 function sceneLabel(s){ return { studio: "Studio", minimal: "Minimal", desk: "Desk", outdoor: "Outdoor", flatlay: "Flat lay", hand: "Hand holding" }[s] || s; }
 function renderStage(){
   renderScene(stageCtx, SW, SH);
-  $("stageTitle").textContent = OBJECTS[state.object].name + " mockup · " + sceneLabel(state.scene) + (state.angle !== "front" ? " · " + state.angle : "");
+  $("stageTitle").textContent = displayObjName() + " mockup · " + sceneLabel(state.scene) + (state.angle !== "front" ? " · " + state.angle : "") + (state.els.hanging ? " · hanging" : "");
 }
 let fontReadyPromise = Promise.resolve();
 function ensureFont(){
@@ -1721,6 +2236,17 @@ function renderDetails(){
   if(L.id === "background"){
     h += `<label class="fld">Scene</label><select class="sel" data-set="scene">${["studio", "minimal", "desk", "outdoor", "flatlay", "hand"].map(s => `<option value="${s}"${state.scene === s ? " selected" : ""}>${sceneLabel(s)}</option>`).join("")}</select>`;
     h += colorRowHTML("Background colour (any colour)", "bgColor", state.bgColor);
+  }
+  if(L.id === "surface"){
+    h += `<label class="fld">Surface type</label><select class="sel" data-els="surface">${[["auto", "Auto (from scene)"], ["desk", "Wooden desk"], ["floor", "Floor"], ["grass", "Grass (outdoor)"], ["none", "None — plain wall only"]].map(([v, t]) => `<option value="${v}"${state.els.surface === v ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+    h += `<p class="hint">The ground plane of the composed scene. The prompt sets it ("on a wooden desk", "hanging, no desk"); change it here by hand any time.</p>`;
+  }
+  if(L.id === "props"){
+    h += `<label class="fld">Plant</label><select class="sel" data-els="plant">${[["none", "No plant"], ["left", "Plant on the left"], ["right", "Plant on the right"]].map(([v, t]) => `<option value="${v}"${(state.els.plant || "none") === v ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+    h += `<label class="fld">Window</label><select class="sel" data-els="window">${[["none", "No window"], ["left", "Window on the left"], ["right", "Window on the right"]].map(([v, t]) => `<option value="${v}"${(state.els.window || "none") === v ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+    h += `<label class="fld">Light direction</label><select class="sel" data-els="lightDir">${[["none", "No named direction"], ["left", "Light from the left"], ["right", "Light from the right"]].map(([v, t]) => `<option value="${v}"${(state.els.lightDir || "none") === v ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+    h += `<div class="row" style="margin-top:10px"><button type="button" class="btn small" data-act="toggleHang" style="flex:1">${state.els.hanging ? "Take it off the wall (standing)" : "Hang it on the wall"}</button></div>`;
+    h += `<p class="hint">Scene elements the prompt composed — window light, plant, hanging. Each is part of this layer: hide the layer to remove them all, or set them one by one here.</p>`;
   }
   if(L.id === "surface" || L.id === "shadow" || L.id === "shading" || L.id === "details"){
     h += `<p class="hint">${{ surface: "The ground/surface plane of the scene. Change the scene itself in the Background layer or the inspector.", shadow: "The contact shadow under the object. Hide it for a floating look.", shading: "The object's own light: folds, glare and surface shading. This layer is what makes your design sit into the surface — hiding it flattens the design visibly.", details: "Object details drawn over the design: seams, collars, notches, stitches and rims." }[L.id]}</p>`;
@@ -1813,6 +2339,13 @@ $("detBody").addEventListener("input", e => {
 });
 $("detBody").addEventListener("change", e => {
   const el = e.target;
+  if(el.dataset.els){
+    const k = el.dataset.els, v = el.value;
+    if(k === "surface") state.els.surface = v;
+    else state.els[k] = v === "none" ? null : v;
+    update(true);
+    return;
+  }
   if(!el.dataset.set) return;
   const k = el.dataset.set, v = el.value;
   if(k === "scene"){ state.scene = v; if(v === "flatlay") state.angle = "flatlay"; if(v === "hand" && !["phone", "tablet"].includes(state.object)) state.scene = "studio"; }
@@ -1838,6 +2371,7 @@ $("detBody").addEventListener("click", async e => {
   if(!actBtn) return;
   const act = actBtn.dataset.act;
   if(act === "toggleVis"){ const L = layerById(state.selLayer); L.visible = !L.visible; update(true); }
+  if(act === "toggleHang"){ state.els.hanging = !state.els.hanging; if(state.els.hanging && state.els.surface === "auto") state.els.surface = "none"; if(!state.els.hanging && state.els.surface === "none") state.els.surface = "auto"; update(true); }
   if(act === "imgUpload") $("imgUpload").click();
   if(act === "fontUpload") $("fontUpload").click();
 });
@@ -1851,7 +2385,7 @@ function setColorKey(k, v){
   else if(k === "dg2") state.design.g2 = v;
 }
 /* inspector events */
-$("objGrid").innerHTML = Object.keys(OBJECTS).map(id => `<button type="button" data-obj="${id}">${OBJECTS[id].name}</button>`).join("");
+$("objGrid").innerHTML = Object.keys(OBJECTS).filter(id => id !== "custom").map(id => `<button type="button" data-obj="${id}">${OBJECTS[id].name}</button>`).join("");
 $("objGrid").addEventListener("click", e => {
   const b = e.target.closest("[data-obj]");
   if(!b) return;
@@ -1870,6 +2404,7 @@ for(const [pick, hex, key] of [["bgPick", "bgHex", "bgColor"], ["objPick", "objH
 function showChips(p){
   const chips = [];
   if(p.object) chips.push(`object: ${OBJECTS[p.object].name}`);
+  if(p.customSubject) chips.push(`object: ${p.customSubject} \u00b7 drawn for your words`);
   if(p.scene) chips.push(`scene: ${sceneLabel(p.scene)}`);
   if(p.angle) chips.push(`angle: ${p.angle}`);
   if(p.objColor) chips.push(`object colour: ${p.objColor}`);
@@ -1892,17 +2427,42 @@ $("applyPrompt").addEventListener("click", async () => {
   applyParsed(p, raw);
   showChips(p);
   const understood = chipsCount(p);
-  setStatus("promptStatus", understood ? `Built the ${OBJECTS[state.object].name} mockup from your prompt.${p.unknown.length ? " Some words were not understood (see red chips) — the rest was applied exactly." : ""}` : "Nothing in that prompt matched — try naming an object, e.g. \u201Cwhite mug mockup, studio\u201D.", understood > 0);
+  if(p.customSubject){
+    setStatus("promptStatus", `Drawing your ${p.customSubject} base\u2026 (an object outside the built-in set is drawn for your exact words)`, true);
+    update(true);
+    const how = await startCustomDraw(p.customSubject);
+    update(true);
+    if(state.customFailed){
+      setStatus("promptStatus", `Could not draw \u201C${p.customSubject}\u201D \u2014 ${state.customFailMsg}. The object space shows a placeholder naming it; no other object was substituted.`, false);
+    } else {
+      setStatus("promptStatus", `Built the ${displayObjName()} mockup \u2014 the base was ${how === "cached" ? "loaded from the saved drawing for this object" : "drawn for your exact words"} and is a normal object: your design is placed on it like any built-in object.`, true);
+    }
+    await ensureFont();
+    return;
+  }
+  setStatus("promptStatus", understood ? `Built the ${displayObjName()} mockup from your prompt.${p.unknown.length ? " Some words were not understood (see red chips) — the rest was applied exactly." : ""}` : "Nothing in that prompt matched \u2014 try naming an object, e.g. “white mug mockup, studio”.", understood > 0);
   update(true);
   await ensureFont();
 });
-function chipsCount(p){ return [p.object, p.scene, p.angle, p.objColor, p.bgColor, p.designColor, p.source, p.text, p.pattern, p.c1, p.c2, p.g1, p.g2].filter(x => x != null).length; }
+function chipsCount(p){ return [p.object, p.customSubject, p.scene, p.angle, p.objColor, p.bgColor, p.designColor, p.source, p.text, p.pattern, p.c1, p.c2, p.g1, p.g2, p.designScale, p.designPos, p.els && (p.els.plant || p.els.window || p.els.hanging || p.els.lightDir)].filter(x => x != null).length; }
 document.querySelectorAll(".examples button").forEach(b => b.addEventListener("click", () => { $("promptText").value = b.dataset.ex; $("applyPrompt").click(); }));
-$("applyRefine").addEventListener("click", () => {
+$("applyRefine").addEventListener("click", async () => {
   const raw = $("refineText").value;
   if(!raw.trim()) return;
   const before = snapshot();
   const applied = applyRefine(raw);
+  if(state._refineCustom){
+    const subj = state._refineCustom; state._refineCustom = null;
+    state.object = "custom"; state.customName = subj;
+    state.design = defaultDesign("custom");
+    setStatus("refineStatus", `Drawing your ${subj} base\u2026`, true);
+    update(true);
+    await startCustomDraw(subj);
+    if(state.customFailed) setStatus("refineStatus", `Could not draw \u201C${subj}\u201D \u2014 ${state.customFailMsg}. No other object was substituted.`, false);
+    else setStatus("refineStatus", "Refined: " + applied.join(" \u00b7 ") + ". Everything else stayed untouched.", true);
+    update(true);
+    return;
+  }
   if(!applied.length){
     setStatus("refineStatus", "That refine did not match anything I can change — try \u201Cbackground darker\u201D, \u201Cmake the mug red\u201D, \u201Cdesign bigger\u201D or \u201Cmove left\u201D. Nothing was changed.", false);
     return;
@@ -2024,11 +2584,14 @@ $("topExport").addEventListener("click", doExport);
 })();
 window.__mockup = {
   state, parsePrompt, applyParsed, applyRefine, buildMeta, renderExportCanvas, buildDesignCanvas,
+  startCustomDraw, validateObjectSVG, effSurface, OBJECTS,
   get lastExport(){ return lastExport; },
   digest(){ return JSON.stringify(state); },
   async setPrompt(t){
     const p = parsePrompt(t);
     applyParsed(p, t);
+    update(false);
+    if(p.customSubject) await startCustomDraw(p.customSubject);
     update(false);
     await ensureFont();
     return p;
